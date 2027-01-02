@@ -79,7 +79,9 @@ def _wait_ready(base: str, proc: subprocess.Popen, timeout: float = 30.0) -> boo
 
 def main() -> int:
     if os.environ.get("ETHOS_TEST_BASE"):
-        print("[SKIP] test_ws_cookie_auth starts its own instance; run it without ETHOS_TEST_BASE (see docs/vm-testing.md)")
+        print(
+            "[SKIP] test_ws_cookie_auth starts its own instance; run it without ETHOS_TEST_BASE (see docs/vm-testing.md)"
+        )
         return 77
     port = _free_port()
     tmp = Path(tempfile.mkdtemp(prefix="ethos-ws-cookie-"))
