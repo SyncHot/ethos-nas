@@ -13,6 +13,7 @@
 //   escape.{html, attr, js}, openApp(appId), setDesktopGutter(px).
 
 import { apiFetch, apiJsonFetch, apiRequest, getToken, readErrorDetail } from './api.js';
+import { loadPackageI18n } from './package-i18n.js';
 import { addNotification, openNotifications } from './notification-center.js';
 import { log } from './logger.js';
 import { escapeHtml, escapeAttr, jsAttr } from './utils.js';
@@ -48,11 +49,15 @@ function setGutter(px) {
     try { refreshDesktopIcons(); } catch { /* desktop not mounted yet */ }
 }
 
-function makeContext(pkg) {
+function makeContext(pkg, pi18n) {
     const base = packageBase(pkg);
     const logFor = (level) => (message, detail = '') => log(level, message, detail, { packageId: pkg.id });
     return {
         pkg,
+        t: pi18n.t,
+        tp: pi18n.tp,
+        locale: pi18n.locale,
+        locales: pi18n.locales,
         apiFetch,
         apiJsonFetch,
         proxy: (path, options) => apiJsonFetch(
@@ -104,7 +109,8 @@ async function mountCandidate(pkg) {
     const mount = typeof module.mount === 'function' ? module.mount
         : (typeof module.default === 'function' ? module.default : null);
     if (!mount) throw new Error('Module does not export mount(host, ctx)');
-    const cleanup = await mount(host, makeContext(pkg));
+    const pi18n = await loadPackageI18n(pkg, apiFetch);
+    const cleanup = await mount(host, makeContext(pkg, pi18n));
     _mounted = {
         pkgId: pkg.id,
         version: String(pkg.version || ''),

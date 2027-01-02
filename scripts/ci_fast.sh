@@ -16,6 +16,10 @@ echo ""
 echo "=== scripts/check_test_portability.py"
 "$PYTHON" scripts/check_test_portability.py
 
+echo ""
+echo "=== scripts/check_i18n.py"
+"$PYTHON" scripts/check_i18n.py
+
 for t in tests/test_stores.py \
     tests/test_store_migrations.py \
     tests/test_task_registry.py \
@@ -31,6 +35,10 @@ for t in tests/test_stores.py \
     tests/test_file_versions.py \
     tests/test_logging_convention.py \
     tests/test_logging_ui.py \
+    tests/test_i18n_guard.py \
+    tests/test_user_preferences_i18n.py \
+    tests/test_ethos_pack_i18n.py \
+    tests/test_package_i18n_schema.py \
     tests/test_log_service.py \
     tests/test_update_service.py \
     tests/test_update_helper.py \

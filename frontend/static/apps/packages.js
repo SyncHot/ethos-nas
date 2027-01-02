@@ -10,6 +10,10 @@ import { emptyState, errorState, wireStateActions } from '../core/states.js';
 import { showConfirm, showFormModal } from '../core/modal.js';
 import { startTask } from '../core/progress.js';
 import { logError } from '../core/logger.js';
+import { localizePackageField } from '../core/i18n.js';
+
+const _pkgName = (pkg) => localizePackageField(pkg, 'name') || pkg?.id || '';
+const _pkgDesc = (pkg) => localizePackageField(pkg, 'description') || '';
 import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { mountShell } from '../core/ui-shell.js';
 import { pickFolder } from '../core/file-picker.js';
@@ -523,9 +527,8 @@ function _matches(pkg) {
     if (_pkg.category && pkg.category !== _pkg.category) return false;
     const needle = _pkg.search.trim().toLowerCase();
     if (!needle) return true;
-    return ['id', 'name', 'description', 'category', 'author'].some(
-        (key) => String(pkg[key] || '').toLowerCase().includes(needle),
-    );
+    const haystack = [pkg.id, _pkgName(pkg), _pkgDesc(pkg), pkg.category, pkg.author].join(' ').toLowerCase();
+    return haystack.includes(needle);
 }
 
 function _renderContent() {
@@ -661,7 +664,7 @@ function _renderCatalog(content) {
                 const aAdded = new Date(a.added_at || 0).getTime();
                 const bAdded = new Date(b.added_at || 0).getTime();
                 if (bAdded !== aAdded) return bAdded - aAdded;
-                return (a.name || '').localeCompare(b.name || '');
+                return _pkgName(a).localeCompare(_pkgName(b));
             })
             .slice(0, 10);
         if (carouselPkgs.length) {
@@ -756,13 +759,13 @@ function _card(pkg) {
             <div class="pkg-card-head">
                 <div class="ui-card-icon">${_icon(pkg, 28)}</div>
                 <div class="pkg-card-title">
-                    <h2>${escapeHtml(pkg.name)}</h2>
+                    <h2>${escapeHtml(_pkgName(pkg))}</h2>
                     <p class="ui-muted">v${escapeHtml(pkg.version)} · ${escapeHtml(pkg.category || 'other')}${channelBadge ? ' · ' + channelBadge : ''}</p>
                     <div class="pkg-card-caps">${caps}</div>
                 </div>
                 ${_trustBadge(pkg)}
             </div>
-            <p class="ui-muted pkg-card-desc">${escapeHtml(pkg.description || '')}</p>
+            <p class="ui-muted pkg-card-desc">${escapeHtml(_pkgDesc(pkg))}</p>
             <p class="ui-muted pkg-card-meta" title="${escapeAttr(meta)}">${escapeHtml(meta)}</p>
             <div class="pkg-card-foot">${action}</div>
         </article>`;
@@ -810,12 +813,12 @@ function _carouselCard(pkg) {
             <div class="pkg-card-head">
                 <div class="ui-card-icon">${_icon(pkg, 28)}</div>
                 <div class="pkg-card-title">
-                    <h2>${escapeHtml(pkg.name)}</h2>
+                    <h2>${escapeHtml(_pkgName(pkg))}</h2>
                     <p class="ui-muted">v${escapeHtml(pkg.version)}</p>
                 </div>
                 ${badge}
             </div>
-            <p class="ui-muted pkg-card-desc">${escapeHtml((pkg.description || '').slice(0, 120))}</p>
+            <p class="ui-muted pkg-card-desc">${escapeHtml(_pkgDesc(pkg).slice(0, 120))}</p>
             <p class="ui-muted pkg-card-meta">${relDate}</p>
         </article>`;
 }
@@ -924,13 +927,13 @@ function _browserCard(pkg) {
             <div class="pkg-card-head">
                 <div class="ui-card-icon">${_icon(pkg, 28)}</div>
                 <div class="pkg-card-title">
-                    <h2>${escapeHtml(pkg.name)}</h2>
+                    <h2>${escapeHtml(_pkgName(pkg))}</h2>
                     <p class="ui-muted">v${escapeHtml(pkg.version)} · ${escapeHtml(pkg.category || 'other')}</p>
                     <div class="pkg-card-caps"><span class="ui-tag is-info" data-testid="pkg-browser-target-${escapeAttr(pkg.id)}">${escapeHtml(_browserLabel(b.target))} extension</span></div>
                 </div>
                 ${_trustBadge(pkg)}
             </div>
-            <p class="ui-muted pkg-card-desc">${escapeHtml(pkg.description || '')}</p>
+            <p class="ui-muted pkg-card-desc">${escapeHtml(_pkgDesc(pkg))}</p>
             <div class="pkg-card-foot ui-row">
                 <a class="ui-btn small primary" href="${escapeAttr(b.url || '#')}" download data-testid="pkg-browser-download-${escapeAttr(pkg.id)}" title="Download the extension zip (sha256 ${escapeAttr(sha)})">${uiIcon('download', ICON_SIZES.sm)} ${label}</a>
             </div>
@@ -946,11 +949,11 @@ async function _openBrowserDetail(pkg) {
         <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px;">
             <div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center;background:var(--surface-2);border-radius:12px;">${_icon(detail, 34)}</div>
             <div>
-                <div style="font-size:16px;font-weight:700;">${escapeHtml(detail.name)}</div>
+                <div style="font-size:16px;font-weight:700;">${escapeHtml(_pkgName(detail))}</div>
                 <div style="font-size:12px;color:var(--text-3);">v${escapeHtml(detail.version)} · ${escapeHtml(detail.author || 'unknown')} · ${_trustBadge(detail)}</div>
             </div>
         </div>
-        <p style="font-size:13px;line-height:1.55;color:var(--text-2);">${escapeHtml(detail.description || '')}</p>
+        <p style="font-size:13px;line-height:1.55;color:var(--text-2);">${escapeHtml(_pkgDesc(detail))}</p>
         ${detail.changelog ? `<p style="font-size:12px;color:var(--text-2);white-space:pre-wrap;">${escapeHtml(detail.changelog)}</p>` : ''}
         <div class="ui-panel-body" style="margin-top:10px;">
             <a class="ui-btn small primary" href="${escapeAttr(b.url || '#')}" download data-testid="pkg-browser-download-detail-${escapeAttr(detail.id)}" title="SHA-256: ${escapeAttr(String(b.sha256 || ''))}">${uiIcon('download', ICON_SIZES.sm)} ${label}</a>
@@ -1245,7 +1248,7 @@ function _installedRow(pkg) {
         ? `<button class="ui-btn small" data-resources="${escapeAttr(pkg.id)}" data-testid="pkg-resources-${escapeAttr(pkg.id)}" title="Show resource usage">Resources</button>` : '';
     return `
         <tr data-testid="pkg-row-${escapeAttr(pkg.id)}">
-            <td><div>${_icon(pkg, 20)} ${escapeHtml(pkg.name)}</div><div class="path">${escapeHtml(pkg.id)}</div></td>
+            <td><div>${_icon(pkg, 20)} ${escapeHtml(_pkgName(pkg))}</div><div class="path">${escapeHtml(pkg.id)}</div></td>
             <td class="path">${escapeHtml(pkg.version)}</td>
             <td data-testid="pkg-status-${escapeAttr(pkg.id)}">${_statusBadge(status)}${_healthBadge(health)}</td>
             <td>${escapeHtml(pkg.source_name || pkg.source || 'local')}</td>
@@ -1295,12 +1298,12 @@ async function _openDetail(pkgId, preset = null) {
         <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px;">
             <div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center;background:var(--surface-2);border-radius:12px;">${_icon(detail, 34)}</div>
             <div>
-                <div style="font-size:16px;font-weight:700;">${escapeHtml(detail.name)}</div>
+                <div style="font-size:16px;font-weight:700;">${escapeHtml(_pkgName(detail))}</div>
                 <div style="font-size:12px;color:var(--text-3);">v${escapeHtml(detail.version)} · ${escapeHtml(detail.author || 'unknown')} · ${_trustBadge(detail)}</div>
                 ${_capabilityNotes(detail)}
             </div>
         </div>
-        <p style="font-size:13px;line-height:1.55;color:var(--text-2);">${escapeHtml(detail.description || '')}</p>
+        <p style="font-size:13px;line-height:1.55;color:var(--text-2);">${escapeHtml(_pkgDesc(detail))}</p>
         ${canUninstall ? '<p class="ui-callout error">Uninstalling stops the containers and deletes the package directory. You choose next whether its data volumes and unused images go too.</p>' : ''}
         ${detail.changelog ? `<p style="font-size:12px;color:var(--text-2);white-space:pre-wrap;">${escapeHtml(detail.changelog)}</p>` : ''}
         <div style="font-size:12px;color:var(--text-3);">Source: ${escapeHtml(detail.source_name || detail.source || '')}${detail.key_id ? ` · key ${escapeHtml(detail.key_id)}` : ''}</div>
@@ -1320,7 +1323,7 @@ async function _openDetail(pkgId, preset = null) {
         ${(detail.screenshots || []).length ? `<div style="display:flex;gap:6px;margin-top:10px;overflow-x:auto;">${detail.screenshots.map((url) => `<a href="${escapeAttr(url)}" target="_blank" rel="noopener"><img src="${escapeAttr(_screenshotSrc(url))}" alt="" loading="lazy" style="height:90px;border-radius:8px;"></a>`).join('')}</div>` : ''}
         ${detail.installed && _pkg.isAdmin ? `<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-ghost" data-testid="pkg-detail-logs" style="font-size:12px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px;">${uiIcon('fileText', ICON_SIZES.md)} Open logs for ${escapeHtml(detail.name)}</button>${detail.runtime === 'compose' && detail.ui && detail.ui.port ? `<button class="btn-ghost" data-testid="pkg-detail-repair-ports" style="font-size:12px;padding:4px 10px;" title="Re-publish this package on a free port and re-detect its GPU (after installing a driver, or joining the render group)" style="font-size:12px;padding:4px 10px;display:inline-flex;align-items:center;gap:5px;">${uiIcon('plug', ICON_SIZES.md)} Repair ports &amp; devices</button>` : ''}</div>` : ''}`;
     await showFormModal({
-        title: detail.name,
+        title: _pkgName(detail),
         width: '620px',
         confirmLabel,
         danger: canUninstall,
@@ -1370,7 +1373,7 @@ async function _openDetail(pkgId, preset = null) {
 
 async function _repairPorts(pkgId) {
     const pkg = _pkg.catalog.find((p) => p.id === pkgId);
-    const label = pkg ? pkg.name : pkgId;
+    const label = pkg ? _pkgName(pkg) : pkgId;
     try {
         const result = await apiJsonFetch(`/api/packages/${encodeURIComponent(pkgId)}/repair-ports`, { method: 'POST' });
         if (result.recreated) {
@@ -1431,7 +1434,7 @@ async function _editSettings(pkgId) {
     };
     try {
         await showFormModal({
-            title: `Settings — ${pkg.name}`,
+            title: `Settings — ${_pkgName(pkg)}`,
             width: '520px',
             confirmLabel: 'Save settings',
             bodyHtml: `<p class="ui-muted" style="font-size:12px;margin:0;">Changing a value recreates the service so it takes effect now.</p>${_settingsFields(view)}${_dataDirField(view, info.data_dir, info.default_data_dir)}`,
@@ -1446,8 +1449,8 @@ async function _editSettings(pkgId) {
                         body: JSON.stringify(payload),
                     });
                     addNotification(result.changed
-                        ? `${pkg.name} settings saved${result.recreated ? ' — service recreated' : ''}`
-                        : `${pkg.name} settings unchanged`, 'success');
+                        ? `${_pkgName(pkg)} settings saved${result.recreated ? ' — service recreated' : ''}`
+                        : `${_pkgName(pkg)} settings unchanged`, 'success');
                     await _loadAll(true);
                     return true;
                 } catch (err) {

@@ -249,6 +249,51 @@ def _validate_compose(manifest: dict) -> Optional[dict]:
     }
 
 
+def _validate_i18n(value: Any, files: list[dict]) -> Optional[dict]:
+    """Validate optional manifest i18n metadata + native catalog declarations."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise PackageError("i18n must be an object", 400)
+    default = str(value.get("default") or "").strip()
+    if not default:
+        raise PackageError("i18n.default is required", 400)
+    metadata = value.get("metadata") or {}
+    if not isinstance(metadata, dict):
+        raise PackageError("i18n.metadata must be an object", 400)
+    for locale, fields in metadata.items():
+        if not isinstance(locale, str) or not locale.strip():
+            raise PackageError("i18n.metadata locale key must be non-empty", 400)
+        if not isinstance(fields, dict):
+            raise PackageError(f"i18n.metadata[{locale!r}] must be an object", 400)
+        for field, text in fields.items():
+            if not isinstance(field, str) or not field.strip():
+                raise PackageError("i18n.metadata field key must be non-empty", 400)
+            if not isinstance(text, str):
+                raise PackageError(f"i18n.metadata[{locale!r}][{field!r}] must be a string", 400)
+    catalogs_raw = value.get("catalogs")
+    catalogs: dict[str, str] = {}
+    if catalogs_raw is not None:
+        if not isinstance(catalogs_raw, dict):
+            raise PackageError("i18n.catalogs must be an object", 400)
+        shipped = {str(item.get("path") or "") for item in files}
+        for locale, rel in catalogs_raw.items():
+            if not isinstance(locale, str) or not locale.strip():
+                raise PackageError("i18n.catalogs locale key must be non-empty", 400)
+            path = safe_relative_path(rel, f"i18n.catalogs[{locale}]")
+            if path not in shipped:
+                raise PackageError(f"i18n catalog must be listed in files[]: {path}", 400)
+            catalogs[locale] = path
+        if catalogs and default not in catalogs:
+            raise PackageError(f"i18n.catalogs must include the default locale: {default}", 400)
+    normalized: dict = {"default": default}
+    if metadata:
+        normalized["metadata"] = metadata
+    if catalogs:
+        normalized["catalogs"] = catalogs
+    return normalized
+
+
 def _validate_ui(value: Any) -> Optional[dict]:
     if value is None:
         return None
@@ -645,6 +690,7 @@ def validate_manifest(manifest: Any, *, allow_legacy: bool = False) -> dict:
         system_requires.insert(0, "docker")
 
     files = _validate_files(manifest.get("files"))
+    i18n = _validate_i18n(manifest.get("i18n"), files)
     python = _validate_python(manifest, runtime, files)
     browser = _validate_browser(manifest, files, runtime)
     settings = _validate_settings(manifest.get("settings"))
@@ -687,6 +733,8 @@ def validate_manifest(manifest: Any, *, allow_legacy: bool = False) -> dict:
         "ui": _validate_ui(manifest.get("ui")),
         "healthcheck": _validate_ui(manifest.get("healthcheck")),
     }
+    if i18n is not None:
+        normalized["i18n"] = i18n
     if normalized["channel"] not in CHANNELS:
         raise PackageError("channel must be stable or beta", 400)
     if not isinstance(normalized["requires"], list) or not isinstance(normalized["conflicts"], list):

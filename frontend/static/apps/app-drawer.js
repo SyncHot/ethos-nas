@@ -15,6 +15,8 @@ import { uiIcon, ICON_SIZES } from '../core/icons.js';
 import { setPackageIdentity } from '../core/window-manager.js';
 import { refreshPackageRibbons } from '../core/package-ribbon.js';
 import { logWarn } from '../core/logger.js';
+import { t, localizePackageField } from '../core/i18n.js';
+import { escapeAttr, escapeHtml } from '../core/utils.js';
 
 let _drawerOpen = false;
 let _drawerEl = null;
@@ -45,7 +47,7 @@ export async function refreshDrawerPackages() {
         const icons = await resp.json();
         _pkgApps = (Array.isArray(icons) ? icons : []).map(p => ({
             id: 'pkg-' + p.id,
-            title: p.name || p.id,
+            title: localizePackageField(p, 'name') || p.id,
             // A package's own manifest icon (≤2 chars) is package branding and
             // stays; the generic fallback renders as a core/icons.js glyph (#229).
             icon: (typeof p.icon === 'string' && p.icon.length <= 2) ? p.icon : '',
@@ -117,13 +119,14 @@ function _createDrawerDOM() {
     drawer.setAttribute('aria-hidden', 'true');
     drawer.setAttribute('role', 'dialog');
     drawer.setAttribute('aria-modal', 'true');
-    drawer.setAttribute('aria-label', 'Applications');
+    drawer.setAttribute('aria-label', t('drawer.label'));
+    // pi-lens-ignore: no-inner-html-js -- translated strings escaped (frontend contract)
     drawer.innerHTML =
-        '<div class="drawer-search-wrap">' +
-        '<input type="text" class="drawer-search" id="appDrawerSearch" data-testid="drawer-search" placeholder="Search applications" aria-label="Search applications" autocomplete="off" spellcheck="false">' +
+        `<div class="drawer-search-wrap">` +
+        `<input type="text" class="drawer-search" id="appDrawerSearch" data-testid="drawer-search" placeholder="${escapeAttr(t('drawer.search_placeholder'))}" aria-label="${escapeAttr(t('drawer.search_aria'))}" autocomplete="off" spellcheck="false">` +
         '</div>' +
         '<div class="drawer-content" id="appDrawerContent" data-testid="drawer-content"></div>' +
-        '<div class="drawer-empty" id="appDrawerEmpty" data-testid="drawer-empty" style="display:none;">No applications found</div>';
+        `<div class="drawer-empty" id="appDrawerEmpty" data-testid="drawer-empty" style="display:none;">${escapeHtml(t('drawer.empty'))}</div>`;
     document.body.appendChild(drawer);
     _drawerEl = drawer;
     _searchInput = drawer.querySelector('#appDrawerSearch');
@@ -193,9 +196,10 @@ const CORE_APP_CATEGORIES = {
 const CATEGORY_ORDER = ['system', 'storage', 'network', 'security', 'monitoring',
                         'media', 'productivity', 'tools', 'automation', 'backup'];
 const CATEGORY_LABELS = {
-    system: 'System', storage: 'Storage', network: 'Network', security: 'Security',
-    monitoring: 'Monitoring', media: 'Media', productivity: 'Productivity',
-    tools: 'Tools', automation: 'Automation', backup: 'Backup',
+    system: 'drawer.category.system', storage: 'drawer.category.storage', network: 'drawer.category.network',
+    security: 'drawer.category.security', monitoring: 'drawer.category.monitoring', media: 'drawer.category.media',
+    productivity: 'drawer.category.productivity', tools: 'drawer.category.tools',
+    automation: 'drawer.category.automation', backup: 'drawer.category.backup',
 };
 
 function _appCategory(app) {
@@ -262,7 +266,7 @@ function _renderContent(query) {
         // so every app appears exactly once (#725).
         const favApps = matches.filter(a => favorites.includes(a.id));
         if (favApps.length) {
-            frag.appendChild(_sectionHeader('Favorites', 'favorites'));
+            frag.appendChild(_sectionHeader(t('drawer.favorites'), 'favorites'));
             for (const app of favApps) {
                 frag.appendChild(_createDrawerItem(app, pinned.includes(app.id), true, false));
             }
@@ -280,16 +284,16 @@ function _renderContent(query) {
             return (ia < 0 ? CATEGORY_ORDER.length : ia) - (ib < 0 ? CATEGORY_ORDER.length : ib);
         });
         for (const cat of cats) {
-            frag.appendChild(_sectionHeader(CATEGORY_LABELS[cat] || cat, cat));
+            frag.appendChild(_sectionHeader(CATEGORY_LABELS[cat] ? t(CATEGORY_LABELS[cat]) : cat, cat));
             for (const app of byCat.get(cat)) {
                 frag.appendChild(_createDrawerItem(app, pinned.includes(app.id), false, false));
             }
         }
         // Hidden apps — collapsed section, click the header to expand/restore.
         if (hiddenMatches.length) {
-            const head = _sectionHeader(`Hidden (${hiddenMatches.length})`, 'hidden');
+            const head = _sectionHeader(t('drawer.hidden', { count: hiddenMatches.length }), 'hidden');
             head.classList.add('drawer-section-toggle');
-            head.title = _hiddenExpanded ? 'Collapse hidden apps' : 'Show hidden apps';
+            head.title = _hiddenExpanded ? t('drawer.toggle_collapse') : t('drawer.toggle_expand');
             head.addEventListener('click', () => { _hiddenExpanded = !_hiddenExpanded; _renderContent(query); });
             frag.appendChild(head);
             if (_hiddenExpanded) {
@@ -411,14 +415,14 @@ function _createDrawerItem(app, isPinnedToDesktop, isFav, isHiddenApp) {
         const star = document.createElement('span');
         star.className = 'drawer-fav-star';
         star.innerHTML = uiIcon('star', ICON_SIZES.sm);
-        star.title = 'Favorite';
+        star.title = t('drawer.favorite');
         item.appendChild(star);
     }
     if (!isHiddenApp) {
         const handle = document.createElement('span');
         handle.className = 'drawer-reorder-handle';
         handle.setAttribute('data-testid', `drawer-reorder-handle-${app.id}`);
-        handle.title = 'Drag to reorder';
+        handle.title = t('drawer.reorder_handle');
         handle.addEventListener('mousedown', function(e) {
             e.stopPropagation();
             item.dataset.reorder = '1';
@@ -451,17 +455,17 @@ function _showItemCtx(x, y, app, isHiddenApp) {
     const fav = getFavorites().includes(app.id);
 
     const actions = [
-        { label: 'Open', icon: 'play', testid: 'drawer-ctx-open', run() { closeDrawer(); if (window.openApp) window.openApp(app.id); } },
+        { label: t('drawer.ctx.open'), icon: 'play', testid: 'drawer-ctx-open', run() { closeDrawer(); if (window.openApp) window.openApp(app.id); } },
         pinned
-            ? { label: 'Remove from Desktop', icon: 'monitor', testid: 'drawer-ctx-unpin', run() { removeFromDesktop(app.id); _renderContent(_searchInput ? _searchInput.value : ''); refreshDesktopIcons(); } }
-            : { label: 'Pin to Desktop', icon: 'pin', testid: 'drawer-ctx-pin', run() { addToDesktop(app.id); _renderContent(_searchInput ? _searchInput.value : ''); refreshDesktopIcons(); } },
+            ? { label: t('drawer.ctx.unpin'), icon: 'monitor', testid: 'drawer-ctx-unpin', run() { removeFromDesktop(app.id); _renderContent(_searchInput ? _searchInput.value : ''); refreshDesktopIcons(); } }
+            : { label: t('drawer.ctx.pin'), icon: 'pin', testid: 'drawer-ctx-pin', run() { addToDesktop(app.id); _renderContent(_searchInput ? _searchInput.value : ''); refreshDesktopIcons(); } },
         // #725: favorites + hide/restore
         fav
-            ? { label: 'Remove from Favorites', icon: 'star', testid: 'drawer-ctx-unfav', run() { toggleFavorite(app.id); _renderContent(_searchInput ? _searchInput.value : ''); } }
-            : { label: 'Add to Favorites', icon: 'star', testid: 'drawer-ctx-fav', run() { toggleFavorite(app.id); _renderContent(_searchInput ? _searchInput.value : ''); } },
+            ? { label: t('drawer.ctx.unfav'), icon: 'star', testid: 'drawer-ctx-unfav', run() { toggleFavorite(app.id); _renderContent(_searchInput ? _searchInput.value : ''); } }
+            : { label: t('drawer.ctx.fav'), icon: 'star', testid: 'drawer-ctx-fav', run() { toggleFavorite(app.id); _renderContent(_searchInput ? _searchInput.value : ''); } },
         isHiddenApp
-            ? { label: 'Restore app', icon: 'undo', testid: 'drawer-ctx-restore', run() { unhideApp(app.id); _renderContent(_searchInput ? _searchInput.value : ''); } }
-            : { label: 'Hide app', testid: 'drawer-ctx-hide', run() { hideApp(app.id); _renderContent(_searchInput ? _searchInput.value : ''); } },
+            ? { label: t('drawer.ctx.restore'), icon: 'undo', testid: 'drawer-ctx-restore', run() { unhideApp(app.id); _renderContent(_searchInput ? _searchInput.value : ''); } }
+            : { label: t('drawer.ctx.hide'), testid: 'drawer-ctx-hide', run() { hideApp(app.id); _renderContent(_searchInput ? _searchInput.value : ''); } },
     ];
 
     actions.forEach((a, i) => {

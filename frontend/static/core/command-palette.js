@@ -9,20 +9,22 @@
 import { getRegistry } from './registry.js';
 import { getAppIcon } from './app-icons.js';
 import { ICON_SIZES, uiIcon } from './icons.js';
-import { escapeHtml } from './utils.js';
+import { escapeAttr, escapeHtml } from './utils.js';
 import { openAppAt } from './app-links.js';
 import { getActions } from './action-registry.js';
+import { t } from './i18n.js';
 
 // Mirrors Settings' rail (apps/settings.js SECTIONS). Kept as plain data so the
 // palette never imports the whole Settings module; the guard test asserts the
 // ids still exist.
 const SETTINGS_SECTIONS = [
-    ['system', 'System & updates', 'EthOS core releases, phone apps, OS images and package updates'],
-    ['power', 'Power', 'Auto-shutdown policy for UPS thresholds'],
-    ['users', 'Users', 'Accounts, roles and passwords'],
-    ['groups', 'Linux Groups', 'Group membership for accounts. Changes land in /etc/group immediately'],
-    ['appearance', 'Appearance', 'Desktop wallpaper'],
-    ['about', 'About', 'Build identity and environment self-check'],
+    ['system', 'settings.section.system', 'settings.section.system.subtitle'],
+    ['power', 'settings.section.power', 'settings.section.power.subtitle'],
+    ['users', 'settings.section.users', 'settings.section.users.subtitle'],
+    ['groups', 'settings.section.groups', 'settings.section.groups.subtitle'],
+    ['appearance', 'settings.section.appearance', 'settings.section.appearance.subtitle'],
+    ['language', 'settings.section.language', 'settings.section.language.subtitle'],
+    ['about', 'settings.section.about', 'settings.section.about.subtitle'],
 ];
 
 const MAX_RENDERED = 40;
@@ -76,7 +78,7 @@ function _buildCommands() {
             id: `app:${id}`,
             keywords: `app ${id}`,
             title: app.title,
-            subtitle: 'Application',
+            subtitle: t('cmdk.subtitle.application'),
             icon: _iconTile(id, app.icon),
             run: () => window.openApp?.(id),
         });
@@ -88,7 +90,7 @@ function _buildCommands() {
             id: act.id,
             keywords: act.keywords,
             title: act.title,
-            subtitle: act.subtitle || 'Action',
+            subtitle: act.subtitle || t('cmdk.subtitle.action'),
             icon: act.icon || _iconTile('action', 'play'),
             run: act.run,
         });
@@ -97,24 +99,24 @@ function _buildCommands() {
     commands.push({
         id: 'action:search',
         keywords: 'search files find',
-        title: 'Search files',
-        subtitle: 'Universal Search',
+        title: t('cmdk.search_files'),
+        subtitle: t('cmdk.search_files_hint'),
         icon: _iconTile('search', 'search'),
         run: () => window.openApp?.('search'),
     });
     commands.push({
         id: 'action:logs',
         keywords: 'logs journal diagnostics error',
-        title: 'Open Logs',
-        subtitle: 'All diagnostic sources',
+        title: t('cmdk.open_logs'),
+        subtitle: t('cmdk.open_logs_hint'),
         icon: _iconTile('logs', 'fileText'),
         run: () => window.openApp?.('logs'),
     });
     commands.push({
         id: 'action:trash-empty',
         keywords: 'trash empty delete',
-        title: 'Empty Trash',
-        subtitle: 'Remove all items from Trash',
+        title: t('cmdk.empty_trash'),
+        subtitle: t('cmdk.empty_trash_hint'),
         icon: _iconTile('trash', 'trash'),
         run: () => {
             try {
@@ -126,19 +128,20 @@ function _buildCommands() {
     commands.push({
         id: 'action:desktop-refresh',
         keywords: 'desktop refresh icons reload',
-        title: 'Refresh Desktop Icons',
-        subtitle: 'Reload icon layout',
+        title: t('cmdk.refresh_desktop'),
+        subtitle: t('cmdk.refresh_desktop_hint'),
         icon: _iconTile('overview', 'refresh'),
         run: () => {
             try { window.refreshDesktopIcons?.(); } catch {}
         },
     });
-    for (const [section, label, hint] of SETTINGS_SECTIONS) {
+    for (const [section, labelKey, hintKey] of SETTINGS_SECTIONS) {
+        const label = t(labelKey);
         commands.push({
             id: `settings:${section}`,
             keywords: `settings ${section} ${label}`,
-            title: `Settings → ${label}`,
-            subtitle: hint,
+            title: t('cmdk.settings', { label }),
+            subtitle: t(hintKey),
             icon: _iconTile('settings', 'wrench'),
             run: () => openAppAt('settings', section),
         });
@@ -161,7 +164,8 @@ function _paint() {
     if (!_list) return;
     _active = Math.min(_active, Math.max(0, _filtered.length - 1));
     if (!_filtered.length) {
-        _list.innerHTML = '<div class="cmdk-empty">No matching commands</div>';
+        // pi-lens-ignore: no-inner-html-js -- translated text escaped
+        _list.innerHTML = `<div class="cmdk-empty">${escapeHtml(t('cmdk.empty'))}</div>`;
         return;
     }
     _list.innerHTML = _filtered.slice(0, MAX_RENDERED).map((command, index) => `
@@ -221,12 +225,13 @@ function _ensureDom() {
     _root.setAttribute('data-testid', 'command-palette');
     _root.setAttribute('role', 'dialog');
     _root.setAttribute('aria-modal', 'true');
-    _root.setAttribute('aria-label', 'Command palette');
+    _root.setAttribute('aria-label', t('cmdk.label'));
     _root.style.display = 'none';
+    // pi-lens-ignore: no-inner-html-js -- static palette template, translated labels escaped
     _root.innerHTML = `<div class="cmdk-panel">
         <input class="cmdk-input" data-testid="command-input" type="search" autocomplete="off"
-               spellcheck="false" placeholder="Search apps and settings…" aria-label="Search apps and settings">
-        <div class="cmdk-list" data-testid="command-list" role="listbox" aria-label="Commands"></div>
+               spellcheck="false" placeholder="${escapeAttr(t('cmdk.search_placeholder'))}" aria-label="${escapeAttr(t('cmdk.search_aria'))}">
+        <div class="cmdk-list" data-testid="command-list" role="listbox" aria-label="${escapeAttr(t('cmdk.commands_aria'))}"></div>
     </div>`;
     document.body.appendChild(_root);
 

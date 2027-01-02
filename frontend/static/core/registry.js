@@ -5,7 +5,12 @@ import { openWindows as _openWins, focusWindow as _focusWin, restoreWindowWin as
 import { getAppIcon, APP_ICON_GRADIENTS, FALLBACK_GRADIENT } from './app-icons.js';
 import { FEATURE_ICON_SIZES, ICON_SIZES, uiIcon } from './icons.js';
 import { escapeAttr, escapeHtml } from './utils.js';
-import { t } from './i18n.js';
+import { t, localizePackageField } from './i18n.js';
+
+export function appTitle(appId) {
+    const app = APP_REGISTRY[appId];
+    return app ? t(app.titleKey) : appId;
+}
 import { delegate } from './delegate.js';
 import { isAdmin } from './api.js';
 import { openTrashFromDesktop, emptyTrashFromDesktop, refreshTrashBadge } from './desktop-trash.js';
@@ -14,33 +19,33 @@ import { openTrashFromDesktop, emptyTrashFromDesktop, refreshTrashBadge } from '
 // branded tile in app-icons.js (#229: decorative emoji are gone from shell
 // chrome; every glyph lives in one icon module).
 const APP_REGISTRY = {
-    overview:    { id: 'overview', title: t('app.overview.title'), icon: 'chart' },
-    storage:     { id: 'storage', title: t('app.storage.title'), icon: 'disk' },
-    files:       { id: 'files', title: t('app.files.title'), icon: 'folder' },
-    trash:       { id: 'trash', title: t('app.trash.title'), icon: 'trash' },
-    terminal:    { id: 'terminal', title: t('app.terminal.title'), icon: 'terminal' },
-    network:     { id: 'network', title: t('app.network.title'), icon: 'network' },
-    security:    { id: 'security', title: t('app.security.title'), icon: 'shield' },
-    services:    { id: 'services', title: t('app.services.title'), icon: 'settings' },
-    settings:    { id: 'settings', title: t('app.settings.title'), icon: 'wrench' },
-    processes:   { id: 'processes', title: t('app.processes.title'), icon: 'list' },
-    logs:        { id: 'logs', title: t('app.logs.title'), icon: 'fileText' },
-    audit:       { id: 'audit', title: t('app.audit.title'), icon: 'receipt' },
-    packages:    { id: 'packages', title: t('app.packages.title'), icon: 'package' },
-    smart:       { id: 'smart',     title: t('app.smart.title'), icon: 'activity' },
-    cron:        { id: 'cron',      title: t('app.cron.title'), icon: 'clock' },
-    search:      { id: 'search',   title: t('app.search.title'), icon: 'search' },
-    'shared-links': { id: 'shared-links', title: t('app.shared-links.title'), icon: 'link' },
-    sharing:     { id: 'sharing',  title: t('app.sharing.title'), icon: 'share' },
-    podcast:     { id: 'podcast', title: t('app.podcast.title'), icon: 'mic' },
-    cloud_sync:  { id: 'cloud_sync', title: t('app.cloud_sync.title'), icon: 'cloud' },
-    fim:         { id: 'fim', title: 'File Integrity Monitor', icon: 'shield' },
+    overview:    { id: 'overview', titleKey: 'app.overview.title', icon: 'chart' },
+    storage:     { id: 'storage', titleKey: 'app.storage.title', icon: 'disk' },
+    files:       { id: 'files', titleKey: 'app.files.title', icon: 'folder' },
+    trash:       { id: 'trash', titleKey: 'app.trash.title', icon: 'trash' },
+    terminal:    { id: 'terminal', titleKey: 'app.terminal.title', icon: 'terminal' },
+    network:     { id: 'network', titleKey: 'app.network.title', icon: 'network' },
+    security:    { id: 'security', titleKey: 'app.security.title', icon: 'shield' },
+    services:    { id: 'services', titleKey: 'app.services.title', icon: 'settings' },
+    settings:    { id: 'settings', titleKey: 'app.settings.title', icon: 'wrench' },
+    processes:   { id: 'processes', titleKey: 'app.processes.title', icon: 'list' },
+    logs:        { id: 'logs', titleKey: 'app.logs.title', icon: 'fileText' },
+    audit:       { id: 'audit', titleKey: 'app.audit.title', icon: 'receipt' },
+    packages:    { id: 'packages', titleKey: 'app.packages.title', icon: 'package' },
+    smart:       { id: 'smart',     titleKey: 'app.smart.title', icon: 'activity' },
+    cron:        { id: 'cron',      titleKey: 'app.cron.title', icon: 'clock' },
+    search:      { id: 'search',   titleKey: 'app.search.title', icon: 'search' },
+    'shared-links': { id: 'shared-links', titleKey: 'app.shared-links.title', icon: 'link' },
+    sharing:     { id: 'sharing',  titleKey: 'app.sharing.title', icon: 'share' },
+    podcast:     { id: 'podcast', titleKey: 'app.podcast.title', icon: 'mic' },
+    cloud_sync:  { id: 'cloud_sync', titleKey: 'app.cloud_sync.title', icon: 'cloud' },
+    fim:         { id: 'fim', titleKey: 'app.fim.title', icon: 'shield' },
 };
 
 export function getRegistry() {
     const out = {};
     for (const [id, app] of Object.entries(APP_REGISTRY)) {
-        if (isAppVisible(id)) out[id] = app;
+        if (isAppVisible(id)) out[id] = { ...app, title: t(app.titleKey) };
     }
     return out;
 }
@@ -57,12 +62,13 @@ export function isAppVisible(appId) {
 }
 
 function _buildIconHtml(app) {
+    const title = t(app.titleKey);
     const ic = getAppIcon(app.id, 30);
     const bg = APP_ICON_GRADIENTS[app.id] || FALLBACK_GRADIENT;
     const inner = ic ? ic.svg : uiIcon(app.icon, FEATURE_ICON_SIZES.tileLg);
     // Trash shows a live item count; the badge is (re)filled after every render.
     const badge = app.id === 'trash'
-        ? `<span class="desktop-trash-badge" id="desktopTrashBadge" data-testid="desktop-trash-badge" aria-label="Items in Trash" hidden></span>`
+        ? `<span class="desktop-trash-badge" id="desktopTrashBadge" data-testid="desktop-trash-badge" aria-label="${escapeAttr(t('shell.desktop.trash_badge_aria'))}" hidden></span>`
         : '';
     // #213: data-action + delegated listeners (initDesktopCtxMenu) replace the
     // inline onclick/oncontextmenu string handlers. #215: the inline ondragstart
@@ -70,10 +76,10 @@ function _buildIconHtml(app) {
     // #467: role=button + tabindex make the icon keyboard-reachable; the
     // delegated keydown in initDesktopCtxMenu opens it on Enter/Space.
     return `<div class="desktop-icon" data-testid="desktop-icon-${app.id}" draggable="true"
-                    role="button" tabindex="0" aria-label="${escapeAttr(app.title)}"
+                    role="button" tabindex="0" aria-label="${escapeAttr(title)}"
                     data-action="desktop-icon" data-app-id="${escapeAttr(app.id)}">
         <div class="icon-img" style="background:${bg};color:#fff">${inner}${badge}</div>
-        <span class="icon-label">${app.title}</span>
+        <span class="icon-label">${escapeHtml(title)}</span>
     </div>`;
 }
 
@@ -123,33 +129,33 @@ export function _showDesktopCtx(e, appId) {
     // gets its own menu instead of the generic Open / New Window entries.
     const items = appId === 'trash'
         ? [
-            { label: 'Open Trash', icon: 'trash', dataTestId: 'icon-ctx-trash-open', action() { openTrashFromDesktop(); _closeDesktopCtx(); } },
-            { label: 'Empty Trash', icon: 'trash', dataTestId: 'icon-ctx-trash-empty', action() { emptyTrashFromDesktop(); _closeDesktopCtx(); } },
-            { label: 'Refresh count', icon: 'refresh', dataTestId: 'icon-ctx-trash-refresh', action() { refreshTrashBadge(); _closeDesktopCtx(); } },
+            { label: t('shell.desktop.trash_open'), icon: 'trash', dataTestId: 'icon-ctx-trash-open', action() { openTrashFromDesktop(); _closeDesktopCtx(); } },
+            { label: t('shell.desktop.trash_empty'), icon: 'trash', dataTestId: 'icon-ctx-trash-empty', action() { emptyTrashFromDesktop(); _closeDesktopCtx(); } },
+            { label: t('shell.desktop.trash_refresh'), icon: 'refresh', dataTestId: 'icon-ctx-trash-refresh', action() { refreshTrashBadge(); _closeDesktopCtx(); } },
         ]
         : [
-            { label: existingCount > 0 ? 'Open / Focus' : 'Open', icon: existingCount > 0 ? 'monitor' : 'play', dataTestId: 'icon-ctx-' + appId + '-open', action() { if (existingCount > 0) { _focusExistingWindow(appId); } else { openApp(appId); } _closeDesktopCtx(); } },
+            { label: existingCount > 0 ? t('shell.desktop.open_focus') : t('shell.desktop.open'), icon: existingCount > 0 ? 'monitor' : 'play', dataTestId: 'icon-ctx-' + appId + '-open', action() { if (existingCount > 0) { _focusExistingWindow(appId); } else { openApp(appId); } _closeDesktopCtx(); } },
         ];
 
     // Only multi-window apps (Files) offer "New Window" — single-instance
     // apps focus their existing window instead.
     if (isMultiWindowApp(appId)) {
-        items.push({ label: 'New Window', icon: 'window', dataTestId: 'icon-ctx-' + appId + '-new-window', action() { openApp(appId); _closeDesktopCtx(); } });
+        items.push({ label: t('shell.desktop.new_window'), icon: 'window', dataTestId: 'icon-ctx-' + appId + '-new-window', action() { openApp(appId); _closeDesktopCtx(); } });
     }
 
     // Hide / Show on Desktop toggle
     if (isVisible) {
-        items.push({ label: 'Remove from Desktop', icon: 'monitor', dataTestId: 'icon-ctx-' + appId + '-hide', action() { _removeIcon(appId); _closeDesktopCtx(); } });
+        items.push({ label: t('shell.desktop.remove'), icon: 'monitor', dataTestId: 'icon-ctx-' + appId + '-hide', action() { _removeIcon(appId); _closeDesktopCtx(); } });
     } else {
         // App is unpinned — pin it to the desktop
-        items.push({ label: 'Pin to Desktop', icon: 'pin', dataTestId: 'icon-ctx-' + appId + '-show', action() {
+        items.push({ label: t('shell.desktop.pin'), icon: 'pin', dataTestId: 'icon-ctx-' + appId + '-show', action() {
             addToDesktop(appId);
             refreshDesktopIcons(); _closeDesktopCtx();
         }});
     }
 
     // Reset desktop (unpin everything)
-    items.push({ label: 'Reset Desktop (unpin all)', icon: 'undo', dataTestId: 'icon-ctx-' + appId + '-reset', action() { resetToDefault(); refreshDesktopIcons(); _closeDesktopCtx(); } });
+    items.push({ label: t('shell.desktop.reset'), icon: 'undo', dataTestId: 'icon-ctx-' + appId + '-reset', action() { resetToDefault(); refreshDesktopIcons(); _closeDesktopCtx(); } });
 
     items.forEach(it => {
         const el = document.createElement('div');
@@ -292,14 +298,15 @@ function _buildPkgIconHtml(pkg) {
         ? `<img src="${escapeAttr(pkg.icon_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;">`
         : (icon ? escapeHtml(icon) : uiIcon('package', FEATURE_ICON_SIZES.tile));
     const bg = pkg.icon_url ? 'background:#0ea5e9' : 'background:linear-gradient(135deg,#0ea5e9,#0284c7)';
+    const label = localizePackageField(pkg, 'name') || pkg.id;
     // #213: data-action + delegated listeners replace the inline string
     // handlers (see _buildIconHtml). #215: dragstart is delegated too.
     // #467: role=button + tabindex — keyboard-accessible like core icons.
     return `<div class="desktop-icon" data-testid="desktop-icon-${escapeAttr(pkg.id)}" draggable="true"
-                role="button" tabindex="0" aria-label="${escapeAttr(pkg.name || pkg.id)}"
+                role="button" tabindex="0" aria-label="${escapeAttr(label)}"
                 data-action="desktop-icon" data-app-id="pkg-${escapeAttr(pkg.id)}">
         <div class="icon-img" style="${bg}">${inner}</div>
-        <span class="icon-label">${escapeHtml(pkg.name || pkg.id)}</span></div>`;
+        <span class="icon-label">${escapeHtml(label)}</span></div>`;
 }
 
 // ── Free desktop placement ───────────────────────────────────────────

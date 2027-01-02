@@ -82,3 +82,20 @@ native package windows. No `<style>` injection, no hardcoded colours, no
   (`.window-body` in `index.html`) — never place content under the panel, never
   hardcode an offset, never change its z-index (`docs/progress-ui.md` →
   Footprint).
+
+## i18n (en/pl, mandatory for new/changed tickets)
+
+- Every visible string, `aria-label`, placeholder and empty/loading/error state uses
+  `t()` / `tp()` from `core/i18n.js`; never add raw user-visible English/Polish text
+  (see `docs/i18n.md`).
+- Add keys to **both** `frontend/static/locales/en.json` and `pl.json` with matching
+  placeholders and plural families (`<base>.one/.few/.many/.other`); `en` is the
+  fallback, keys never ship with empty values.
+- New/changed UI needs a real behavioral test (Playwright/isolated instance) proving
+  `en` unchanged, `pl` translated and preference survives reload; run
+  `python scripts/check_i18n.py` before pushing.
+- Use `data-i18n`, `data-i18n-aria-label`, `data-i18n-placeholder`, `data-i18n-title`
+  for static markup; dynamic content calls `t()` at render time. Locale switching is
+  Settings → Language (own section), saves and reloads the page.
+- Native package UIs use `ctx.t` / `ctx.tp` / `ctx.locale` and ship catalogs declared
+  in `manifest.json` (`i18n.catalogs` + `i18n.metadata`, see `docs/packages.md`).

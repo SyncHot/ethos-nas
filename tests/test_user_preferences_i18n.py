@@ -27,7 +27,7 @@ import backend.config as config  # noqa: E402
 
 config.settings.DATA_DIR = Path(_tmp)
 
-from fastapi.testclient import TestClient  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402  # pyright: ignore[reportMissingImports]
 from backend.main import app  # noqa: E402
 from backend.services import users_store  # noqa: E402
 
@@ -84,6 +84,16 @@ def main():
     check("GET returns 200", r.status_code == 200, f"got {r.status_code}")
     check("GET returns locale key", "locale" in body, f"body={body}")
     check("GET default locale is en", body.get("locale") == "en", f"locale={body.get('locale')}")
+    locales = body.get("locales") or []
+    codes = [item.get("code") for item in locales if isinstance(item, dict)]
+    check("GET lists available locales from index.json", codes == ["en", "pl"], f"codes={codes}")
+    check("index.json is not treated as a locale", "index" not in codes, f"codes={codes}")
+    check(
+        "locales carry label + dir",
+        all(isinstance(i.get("label"), str) and i.get("dir") in ("ltr", "rtl") for i in locales)
+        if locales else False,
+        f"locales={locales}",
+    )
 
     # POST valid locale
     r = client.post("/api/system/user-preferences", headers=_auth("alice"), json={"locale": "pl"})
@@ -108,6 +118,7 @@ def main():
     # Validation rejects unknown locale
     r = client.post("/api/system/user-preferences", headers=_auth("alice"), json={"locale": "xx"})
     check("POST invalid locale → 400", r.status_code == 400, f"got {r.status_code}")
+    check("POST index is rejected (not a locale)", client.post("/api/system/user-preferences", headers=_auth("alice"), json={"locale": "index"}).status_code == 400, "index accepted as locale")
 
     # Per-user isolation
     r = client.get("/api/system/user-preferences", headers=_auth("bob"))

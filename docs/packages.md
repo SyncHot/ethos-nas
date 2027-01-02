@@ -959,6 +959,31 @@ CI runs the same checks in `.github/scripts/validate_repo.py`.
 - [ ] Sign and publish `ethos-nas-packages` (needs the private key)
 - [ ] Port `vm-manager` to declarative `files[]` and publish
 
+## i18n (catalog metadata + native UI catalogs, en/pl)
+
+English `name` / `description` stay canonical; translations are additive in the manifest:
+
+```json
+"i18n": {
+  "default": "en",
+  "metadata": { "pl": { "name": "Zdjęcia", "description": "Przeglądaj zdjęcia" } },
+  "catalogs": { "en": "frontend/locales/en.json", "pl": "frontend/locales/pl.json" }
+}
+```
+
+- `i18n.metadata[locale]` localizes Package Center cards/details (`localizePackageField()`);
+  the catalog `index.json` entry carries the same `i18n` block so cards render without fetching
+  the manifest.
+- Native packages (`ui.mode == "native"`) must declare `i18n.catalogs`; every catalog path must be in
+  `files[]`, flat JSON `key -> string`, with parity across locales (keys + `{placeholder}` names).
+  `scripts/ethos-pack build/lint` validates this; the authenticated asset endpoint serves the files.
+- Native renderers get `ctx.t(key, params)`, `ctx.tp(key, count, params)`, `ctx.locale` and
+  `ctx.locales` (see `docs/i18n.md`); `package-windows.js` and `package-ribbon.js` load catalogs over
+  the existing `/ui/<path>` route. Missing catalogs log a warning and fall back to English.
+- Packages without `i18n` still build/install and render English. The package guard
+  (`tests/test_package_i18n.py` in `ethos-packages`) enforces native catalogs and keeps a shrinking
+  legacy allowlist for existing packages.
+
 ## Deferred
 
 - Key rotation / multiple keys per source.

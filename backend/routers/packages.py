@@ -224,6 +224,8 @@ async def desktop_icons() -> list[dict]:
         {
             "id": p.get("id"),
             "name": p.get("name"),
+            "description": p.get("description") or "",
+            "i18n": p.get("i18n"),
             "icon": p.get("icon") or "📦",
             "icon_url": _public_icon_url(p.get("icon_url")),
             # #725: manifest category drives App Drawer auto-categories.

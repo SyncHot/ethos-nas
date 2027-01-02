@@ -1,62 +1,140 @@
+import importlib.util
 import json
-import os
 from pathlib import Path
-
-import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LOCALES_DIR = REPO_ROOT / "frontend" / "static" / "locales"
-EN_PATH = LOCALES_DIR / "en.json"
-PL_PATH = LOCALES_DIR / "pl.json"
-REGISTRY_PATH = REPO_ROOT / "frontend" / "static" / "core" / "registry.js"
+SCRIPT = REPO_ROOT / "scripts" / "check_i18n.py"
 
 
-def load_json(p):
-    return json.loads(p.read_text(encoding="utf-8"))
+def _load_guard():
+    spec = importlib.util.spec_from_file_location("check_i18n", SCRIPT)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {SCRIPT}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def test_locale_files_exist():
-    assert EN_PATH.exists(), "en.json missing"
-    assert PL_PATH.exists(), "pl.json missing"
+guard = _load_guard()
 
 
-def test_locale_keys_match():
-    en = load_json(EN_PATH)
-    pl = load_json(PL_PATH)
-    assert set(en.keys()) == set(pl.keys()), "PL/EN keys diverge"
-    # both non-empty
-    assert len(en) >= 5, "locale too small"
+def _write(path: Path, payload) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
 
-def test_app_registry_uses_t():
-    txt = REGISTRY_PATH.read_text(encoding="utf-8")
-    # registry must import t and use it for titles
-    assert "import { t } from './i18n.js'" in txt or "import { t } from" in txt
-    # at least one title uses t()
-    assert "title: t(" in txt, "registry titles not using t()"
-    # no hardcoded Polish in registry
-    assert "Przegląd" not in txt and "Ustawienia" not in txt
+def _fixture(root: Path, *, en=None, pl=None, index=None):
+    _write(root / "index.json", index if index is not None else {
+        "default": "en",
+        "locales": [
+            {"code": "en", "label": "English", "dir": "ltr"},
+            {"code": "pl", "label": "Polski", "dir": "ltr"},
+        ],
+    })
+    _write(root / "en.json", en if en is not None else {
+        "hello": "Hello {name}",
+        "common.items.one": "{count} item",
+        "common.items.other": "{count} items",
+    })
+    _write(root / "pl.json", pl if pl is not None else {
+        "hello": "Witaj {name}",
+        "common.items.one": "{count} element",
+        "common.items.other": "{count} elementów",
+    })
 
 
-def test_locale_has_core_apps():
-    en = load_json(EN_PATH)
-    # 5 main core apps: overview, files, terminal, logs, storage
-    required = [
-        "app.overview.title",
-        "app.files.title",
-        "app.terminal.title",
-        "app.logs.title",
-        "app.storage.title",
-    ]
-    for k in required:
-        assert k in en, f"missing core key {k}"
-        assert k in load_json(PL_PATH), f"PL missing {k}"
+def test_real_catalogs_are_consistent():
+    findings = guard.check_locales_dir(LOCALES_DIR)
+    assert findings == [], findings
 
 
-def test_i18n_framework_present():
-    i18n_path = REPO_ROOT / "frontend" / "static" / "core" / "i18n.js"
-    assert i18n_path.exists()
-    txt = i18n_path.read_text(encoding="utf-8")
-    assert "export async function initI18n" in txt
-    assert "export async function setLocale" in txt
-    assert "export function t(" in txt
+def test_guard_detects_missing_index(tmp_path):
+    findings = guard.check_locales_dir(tmp_path)
+    assert any("missing locale index" in item for item in findings)
+
+
+def test_guard_detects_key_parity(tmp_path):
+    _fixture(tmp_path, pl={"hello": "Witaj {name}"})
+    findings = guard.check_locales_dir(tmp_path)
+    assert any("missing key 'common.items.one'" in item for item in findings)
+    assert any("missing plural family" in item for item in findings)
+
+
+def test_guard_detects_placeholder_and_empty_value(tmp_path):
+    _fixture(tmp_path, pl={
+        "hello": "Witaj bez parametru",
+        "common.items.one": "{count} element",
+        "common.items.other": "",
+    })
+    findings = guard.check_locales_dir(tmp_path)
+    assert any("placeholders" in item for item in findings)
+    assert any("empty value" in item for item in findings)
+
+
+def test_guard_requires_one_and_other_plural_forms(tmp_path):
+    _fixture(tmp_path, en={
+        "hello": "Hello {name}",
+        "common.items.one": "{count} item",
+    }, pl={
+        "hello": "Witaj {name}",
+        "common.items.one": "{count} element",
+    })
+    findings = guard.check_locales_dir(tmp_path)
+    assert any("has no .other fallback" in item for item in findings)
+
+
+def test_guard_rejects_index_as_locale(tmp_path):
+    index = {"default": "en", "locales": [{"code": "en", "label": "English", "dir": "ltr"}, {"code": "index", "label": "Index", "dir": "ltr"}]}
+    _fixture(tmp_path, index=index)
+    findings = guard.check_locales_dir(tmp_path)
+    assert any("reserved" in item for item in findings)
+
+
+def test_guard_detects_html_missing_key(tmp_path):
+    root = tmp_path / "locales"
+    _fixture(root)
+    html = tmp_path / "index.html"
+    html.write_text('<div data-i18n="hello">Hello</div><span data-i18n-placeholder="missing.key"></span>', encoding="utf-8")
+    findings = guard.check_locales_dir(root, html_files=[html])
+    assert any("missing.key" in item for item in findings)
+
+
+def test_guard_accepts_valid_html_reference(tmp_path):
+    root = tmp_path / "locales"
+    _fixture(root)
+    html = tmp_path / "index.html"
+    html.write_text('<div data-i18n="hello">Hello</div><input data-i18n-placeholder="hello">', encoding="utf-8")
+    findings = guard.check_locales_dir(root, html_files=[html])
+    assert findings == [], findings
+
+
+def main() -> int:
+    import tempfile
+
+    failures: list[str] = []
+    real = guard.check_locales_dir(LOCALES_DIR)
+    if real:
+        failures.append(f"real catalogs: {real}")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "locales"
+        _fixture(root)
+        if guard.check_locales_dir(root):
+            failures.append("valid fixture reported findings")
+        _fixture(root, pl={"hello": "Witaj bez parametru"})
+        if not any("missing key" in f for f in guard.check_locales_dir(root)):
+            failures.append("missing key not detected")
+        root2 = Path(tmp) / "broken"
+        _fixture(root2, en={"hello": "Hello {name}", "common.items.one": "{count} item"},
+                 pl={"hello": "Witaj {name}", "common.items.one": "{count} element"})
+        if not any("other" in f for f in guard.check_locales_dir(root2)):
+            failures.append("missing plural .other not detected")
+    if failures:
+        print("FAIL:", "; ".join(failures))
+        return 1
+    print("i18n guard checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

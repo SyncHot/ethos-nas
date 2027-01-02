@@ -96,7 +96,7 @@
     <!-- Top Bar -->
     <div class="topbar">
         <div class="topbar-left">
-            <button id="topbar-app-drawer-btn" data-testid="topbar-app-drawer-btn" class="topbar-show-apps" title="Show Applications" aria-label="Show all applications" aria-haspopup="dialog"><span class="show-apps-grid"></span></button>
+            <button id="topbar-app-drawer-btn" data-testid="topbar-app-drawer-btn" class="topbar-show-apps" title="Show Applications" aria-label="Show all applications" aria-haspopup="dialog" data-i18n-title="shell.taskbar.show_apps" data-i18n-aria-label="shell.taskbar.show_apps"><span class="show-apps-grid"></span></button>
         </div>
         <div class="topbar-right">
             <div class="topbar-status" id="topbar-auth-area" title="System online">
@@ -219,34 +219,34 @@
             <div class="login-head">
                 <span class="login-logo">&#x1F5A5;</span>
                 <div class="login-title">EthOS NAS</div>
-                <div id="loginSubtitle" class="login-subtitle">Sign in with your Linux credentials</div>
+                <div id="loginSubtitle" class="login-subtitle" data-i18n="login.subtitle">Sign in with your Linux credentials</div>
             </div>
             <form id="loginForm" data-testid="login-form" autocomplete="on">
                 <div class="login-field">
-                    <label class="login-label" for="loginUsername">Username</label>
+                    <label class="login-label" for="loginUsername" data-i18n="login.username">Username</label>
                     <div class="login-input-wrap">
                         <span class="login-input-icon">👤</span>
-                        <input id="loginUsername" class="login-input" type="text" autocomplete="username" placeholder="Enter your username" data-testid="login-username" autofocus />
+                        <input id="loginUsername" class="login-input" type="text" autocomplete="username" placeholder="Enter your username" data-i18n-placeholder="login.username_placeholder" data-testid="login-username" autofocus />
                     </div>
                 </div>
                 <div class="login-field-lg">
-                    <label class="login-label" for="loginPassword">Password</label>
+                    <label class="login-label" for="loginPassword" data-i18n="login.password">Password</label>
                     <div class="login-input-wrap">
                         <span class="login-input-icon">🔑</span>
-                        <input id="loginPassword" class="login-input login-input--pw" type="password" autocomplete="current-password" placeholder="Enter your password" data-testid="login-password" />
+                        <input id="loginPassword" class="login-input login-input--pw" type="password" autocomplete="current-password" placeholder="Enter your password" data-i18n-placeholder="login.password_placeholder" data-testid="login-password" />
                         <button type="button" id="loginPwToggle" class="login-pw-toggle" tabindex="-1" data-action="toggle-password-visibility">👁️</button>
                     </div>
                 </div>
                 <!-- Second factor (#188): revealed on totp_required, hidden otherwise. -->
                 <div id="loginTotpRow" class="login-totp-row" data-testid="login-totp-row">
-                    <label class="login-label" for="loginTotp">Two-factor code</label>
+                    <label class="login-label" for="loginTotp" data-i18n="login.totp">Two-factor code</label>
                     <div class="login-input-wrap">
                         <span class="login-input-icon">🛡️</span>
-                        <input id="loginTotp" class="login-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="6-digit code or recovery code" data-testid="login-totp" />
+                        <input id="loginTotp" class="login-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="6-digit code or recovery code" data-i18n-placeholder="login.totp_placeholder" data-testid="login-totp" />
                     </div>
                 </div>
                 <button id="loginSubmitBtn" class="login-submit" data-testid="login-submit" type="submit">
-                    <span id="loginBtnText">Sign in</span>
+                    <span id="loginBtnText" data-i18n="login.sign_in">Sign in</span>
                     <span id="loginBtnSpinner" class="login-spinner"></span>
                 </button>
             </form>
@@ -255,18 +255,18 @@
                  appliance's own screen so a random browser cannot claim it. -->
             <div id="setupPanel" class="setup-panel" data-testid="setup-panel">
                 <div id="wizardHeader">
-                    <h2 id="wizardTitle">First-run setup</h2>
+                    <h2 id="wizardTitle" data-i18n="login.first_run_setup">First-run setup</h2>
                     <div id="wizardProgress"></div>
                 </div>
                 <div id="wizardContainer"></div>
                 <div id="wizardNav" class="wizard-nav">
-                    <button id="wizardPrevBtn" class="login-submit wizard-btn" type="button" disabled>Back</button>
-                    <button id="wizardNextBtn" class="login-submit wizard-btn" type="button">Next</button>
-                    <button id="wizardSkipBtn" class="login-link wizard-skip" type="button">Skip</button>
+                    <button id="wizardPrevBtn" class="login-submit wizard-btn" type="button" disabled data-i18n="login.back">Back</button>
+                    <button id="wizardNextBtn" class="login-submit wizard-btn" type="button" data-i18n="login.next">Next</button>
+                    <button id="wizardSkipBtn" class="login-link wizard-skip" type="button" data-i18n="login.skip">Skip</button>
                 </div>
                 <div id="wizardSummary" class="wizard-summary" style="display:none"></div>
                 <div class="setup-login-footer">
-                    <a href="#" id="setupShowLogin" class="setup-login-link">Already set up? Sign in</a>
+                    <a href="#" id="setupShowLogin" class="setup-login-link" data-i18n="login.setup_show_login">Already set up? Sign in</a>
                 </div>
             </div>
             <div id="loginError" class="login-error"></div>

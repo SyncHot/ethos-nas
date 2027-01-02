@@ -16,7 +16,7 @@ import { mountShell } from '../core/ui-shell.js';
 import { consumeContext } from '../core/app-links.js';
 import { getShellVariant, setShellVariant, SHELL_VARIANTS } from '../core/shell-variant.js';  // issue 152
 import { openLogs } from './logs.js';
-import { initI18n, setLocale, getLocale } from '../core/i18n.js';
+import { initI18n, setLocale, getLocale, getAvailableLocales, t } from '../core/i18n.js';
 import {
     WALLPAPER_IDS, CUSTOM_ID, DEFAULT_WALLPAPER,
     saveWallpaper, uploadCustomWallpaper, resetWallpaper, customImageUrl,
@@ -25,17 +25,27 @@ import {
 const SECTION_KEY = 'ethos-settings-section';
 
 const SECTIONS = [
-    { id: 'system', label: 'System & updates', title: 'System & updates', subtitle: 'EthOS core releases, phone apps, OS images and package updates.' },
-    { id: 'power', label: 'Power', title: 'Power', subtitle: 'Auto-shutdown policy for UPS thresholds.' },
-    { id: 'users', label: 'Users', title: 'User Accounts', subtitle: 'Create accounts, roles and passwords. Each account is a Linux user.' },
+    { id: 'system', labelKey: 'settings.section.system', subtitleKey: 'settings.section.system.subtitle' },
+    { id: 'power', labelKey: 'settings.section.power', subtitleKey: 'settings.section.power.subtitle' },
+    { id: 'users', labelKey: 'settings.section.users', subtitleKey: 'settings.section.users.subtitle' },
     // Admin-only (ticket 184): the rail never shows this section to other roles.
-    { id: 'groups', label: 'Groups', title: 'Linux Groups', subtitle: 'Group membership for accounts. Changes land in /etc/group immediately.', adminOnly: true },
+    { id: 'groups', labelKey: 'settings.section.groups', subtitleKey: 'settings.section.groups.subtitle', adminOnly: true },
     // Secure SignIn (ticket 453): persistent brute-force guard — allowlist, blocks, unlock.
     // Off-device delivery (ticket 140): SMTP + webhook for events that matter while away.
     // Remote access (ticket 146 / F-07): built-in DDNS updater for dynamic home IPs.
-    { id: 'appearance', label: 'Appearance', title: 'Appearance', subtitle: 'Desktop wallpaper for this account.' },
-    { id: 'about', label: 'About', title: 'About', subtitle: 'Build identity and environment self-check.' },
+    { id: 'appearance', labelKey: 'settings.section.appearance', subtitleKey: 'settings.section.appearance.subtitle' },
+    { id: 'language', labelKey: 'settings.section.language', subtitleKey: 'settings.section.language.subtitle' },
+    { id: 'about', labelKey: 'settings.section.about', subtitleKey: 'settings.section.about.subtitle' },
 ];
+
+function _localizedSections() {
+    return SECTIONS.map((section) => ({
+        ...section,
+        label: t(section.labelKey),
+        title: t(section.labelKey),
+        subtitle: t(section.subtitleKey),
+    }));
+}
 
 // Android APK downloads: the server resolves the file and exposes an
 // app-scoped URL (`/api/app/download?app=…`), so no host path is baked in.
@@ -57,17 +67,18 @@ let _sectionDegraded = false;
 
 export async function renderSettingsPage(body) {
     shell?.destroy();
+    await initI18n();
     // Admin-only sections (Groups, ticket 184) never enter the rail for other roles.
     const visible = _visibleSections();
     shell = mountShell(body, {
         idPrefix: 'settings',
-        title: 'Settings',
-        subtitle: SECTIONS[0].subtitle,
+        title: t('settings.title'),
+        subtitle: visible[0]?.subtitle || '',
         icon: 'wrench',
         sections: visible,
-        note: 'EthOS core configuration. Changes apply immediately.',
+        note: t('settings.note'),
     });
-    shell.setPill('starting', 'Loading…');
+    shell.setPill('starting', t('common.loading'));
     shell.onSection((id) => { renderSection(id); });
     // The command palette deep-links a section (core/app-links.js); otherwise
     // open whatever the user last visited.
@@ -80,11 +91,12 @@ export async function renderSettingsPage(body) {
 }
 
 function _visibleSections() {
-    return _isAdmin() ? SECTIONS : SECTIONS.filter((section) => !section.adminOnly);
+    const sections = _localizedSections();
+    return _isAdmin() ? sections : sections.filter((section) => !section.adminOnly);
 }
 
 async function renderSection(id) {
-    const section = SECTIONS.find((item) => item.id === id);
+    const section = _localizedSections().find((item) => item.id === id);
     if (!shell || !section) return;
     if (section.adminOnly && !_isAdmin()) {
         // Deep link or stale remembered section for a role that may not see it
@@ -100,22 +112,22 @@ async function renderSection(id) {
     const isCurrent = () => token === navToken && shell && shell.root.isConnected;
 
     shell.view.innerHTML = skeletonRows(5);
-    shell.setStatus('Loading…');
-    shell.setPill('starting', 'Loading…');
+    shell.setStatus(t('settings.loading'));
+    shell.setPill('starting', t('common.loading'));
 
     _sectionDegraded = false;
     try {
         await RENDERERS[id](isCurrent);
         if (!isCurrent()) return;
         // A renderer that degraded inline already set status + pill (ticket 256).
-        if (!_sectionDegraded) shell.setPill('ready', 'Ready');
+        if (!_sectionDegraded) shell.setPill('ready', t('settings.ready'));
     } catch (err) {
         if (!isCurrent()) return;
         const detail = err?.detail || err?.message || 'Unknown error';
         shell.view.innerHTML = errorState({ detail });
         wireStateActions(shell.view, { retry: () => renderSection(id) });
-        shell.setStatus('Could not load this section', 'error');
-        shell.setPill('offline', 'Error');
+        shell.setStatus(t('settings.error_load'), 'error');
+        shell.setPill('offline', t('common.error'));
         logError(`Settings: could not load ${id}`, detail);
     }
 }
@@ -125,7 +137,7 @@ async function renderSection(id) {
 function degradeSection(text, tone = 'warn') {
     _sectionDegraded = true;
     shell.setStatus(text, tone);
-    shell.setPill('offline', 'Degraded');
+    shell.setPill('offline', t('settings.degraded'));
 }
 
 function _rememberSection(id) {
@@ -1327,19 +1339,7 @@ function _passwordFieldsHtml() {
         <div class="ui-field full"><label>Password</label>
             <input class="ui-input" type="password" name="password" autocomplete="new-password" aria-label="Password" data-testid="settings-users-password-input"></div>
         <div class="ui-field full"><label>Confirm password</label>
-            <input class="ui-input" type="password" name="confirm" autocomplete="new-password" aria-label="Confirm password" data-testid="settings-users-password-confirm">
-            <section class="ui-panel">
-                <h2>${uiIcon('globe', ICON_SIZES.md)} Language</h2>
-                <p class="ui-muted">Choose UI language for this account.</p>
-                <div class="ui-panel-body ui-row">
-                    <select class="ui-select" data-testid="settings-lang-select" aria-label="Language">
-                        <option value="en">English</option>
-                        <option value="pl">Polski</option>
-                    </select>
-                    <button class="ui-btn small" data-action="lang-save">Save</button>
-                </div>
-            </section>
-</div>`;
+            <input class="ui-input" type="password" name="confirm" autocomplete="new-password" aria-label="Confirm password" data-testid="settings-users-password-confirm"></div>`;
 }
 
 function _passwordProblem(values) {
@@ -1576,7 +1576,6 @@ function _tokenInfo() {
 // ════════════════════════════════════════════════════════════════════════════
 
 async function renderAppearance(isCurrent) {
-    await initI18n();
     let current = DEFAULT_WALLPAPER;
     let hasCustom = false;
     try {
@@ -1631,28 +1630,6 @@ async function renderAppearance(isCurrent) {
                 </div>
             </section>
         </div>`;
-
-    // Language selector
-    const langSelect = shell.view.querySelector('[data-testid="settings-lang-select"]');
-    if (langSelect) {
-        langSelect.value = getLocale();
-        langSelect.addEventListener('change', () => {
-            // value updated via UI
-        });
-    }
-    shell.view.querySelectorAll('[data-action="lang-save"]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-            const sel = shell.view.querySelector('[data-testid="settings-lang-select"]');
-            if (!sel) return;
-            const locale = sel.value;
-            try {
-                await setLocale(locale);
-                notify({ kind: 'success', message: 'Language updated' });
-            } catch (e) {
-                notify({ kind: 'error', message: 'Failed to save language' });
-            }
-        });
-    });
 
     if (hasCustom) {
         const preview = shell.view.querySelector('[data-wp-preview]');
@@ -2017,12 +1994,52 @@ async function _deleteGroup(group) {
 // Alerts — off-device delivery (SMTP + webhook, ticket 140)
 // ══════════════════════════════════════════════════════════════════════════
 
+async function renderLanguage(isCurrent) {
+    const current = getLocale();
+    const options = getAvailableLocales().map((locale) =>
+        `<option value="${escapeAttr(locale.code)}"${locale.code === current ? ' selected' : ''}>${escapeHtml(locale.label)}</option>`
+    ).join('');
+    // pi-lens-ignore: no-inner-html-js -- templates escape every interpolated value (frontend contract)
+    shell.view.innerHTML = `
+        <div class="ui-grid ui-grid-2">
+            <section class="ui-panel" data-testid="settings-language-panel">
+                <h2>${uiIcon('globe', ICON_SIZES.md)} ${escapeHtml(t('settings.language.title'))}</h2>
+                <p class="ui-muted">${escapeHtml(t('settings.language.description'))}</p>
+                <div class="ui-panel-body ui-row">
+                    <select class="ui-select" data-testid="settings-lang-select" aria-label="${escapeAttr(t('settings.language.select_aria'))}">${options}</select>
+                    <button class="ui-btn small primary" data-action="lang-save" data-testid="settings-lang-save">${escapeHtml(t('settings.language.save'))}</button>
+                </div>
+            </section>
+        </div>`;
+    if (!isCurrent()) return;
+
+    const sel = shell.view.querySelector('[data-testid="settings-lang-select"]');
+    const save = shell.view.querySelector('[data-action="lang-save"]');
+    let saving = false;
+    const apply = async () => {
+        if (!sel || saving) return;
+        saving = true;
+        try {
+            await setLocale(sel.value);
+            notify({ kind: 'success', message: t('settings.language.updated') });
+            setTimeout(() => window.location.reload(), 150);
+        } catch (err) {
+            saving = false;
+            logError('Settings: could not save language', err?.detail || err?.message || String(err));
+            notify({ kind: 'error', message: t('settings.language.failed') });
+        }
+    };
+    if (sel) sel.addEventListener('change', apply);
+    if (save) save.addEventListener('click', apply);
+}
+
 const RENDERERS = {
     system: renderSystemUpdates,
     power: renderPower,
     users: renderUsers,
     groups: renderGroups,
     appearance: renderAppearance,
+    language: renderLanguage,
     about: renderAbout,
 };
 

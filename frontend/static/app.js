@@ -7,6 +7,7 @@ import { initDesktopTrash, openTrashFromDesktop } from './core/desktop-trash.js'
 import { delegate } from './core/delegate.js';
 import { initAppDrawer, refreshPackageIcons } from './apps/app-drawer.js';
 import { initCommandPalette } from './core/command-palette.js';
+import { initI18n, t } from './core/i18n.js';
 import { openApp as _openApp, initTopbarMenu, initWindowChrome, renderTaskbar } from './core/window-manager.js';
 import { initTopbarMetrics } from './core/topbar-metrics.js';
 // ── Unified Components (Task 3) ───────────────────────────────────────────────
@@ -84,8 +85,7 @@ window.openGitDiffFor = (repo, path, side = 'changes') => {
     window.openApp('git-diff');
 };
 
-// ── Render desktop + dynamic icons ────────────────────────────────────────────
-// First paint from the local cache; then restore this account's server layout.
+await initI18n(); // load locale catalogs before first paint
 renderDesktopIcons();
 loadRemoteLayout().then((layout) => {
     const seeded = ensureTrashPinned(); // seed Trash once per user (desktop is empty by design)
@@ -127,7 +127,7 @@ window.openApp = function(appId) {
     // Trash is a shortcut into Files, not a window app of its own.
     if (appId === 'trash') { openTrashFromDesktop(); return; }
     if (!isAppVisible(appId)) {
-        addNotification('This app is available to administrators only.', 'info');
+        addNotification(t('shell.admin_only'), 'info');
         return;
     }
     if (appId.startsWith('pkg-')) { _openApp(appId, (body) => _renderGenericPackage(appId, body)); return; }

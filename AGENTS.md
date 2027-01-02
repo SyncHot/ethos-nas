@@ -296,6 +296,22 @@ The full flow (ticket → skill → gate → push → release → QA VM) is writ
   change, or directly contradictory requirements.
 
 
+## i18n policy (en/pl — mandatory for new tickets)
+
+- EthOS UI ships `en` (default/fallback) + `pl`; adding a locale is data-only via
+  `frontend/static/locales/index.json` + a catalog file (no code change). Spec: `docs/i18n.md`.
+- **Every new ticket/change touching user-visible UI** must include i18n acceptance criteria:
+  all visible strings, aria/placeholder/empty/loading/error states use `t()`/`tp()` (packages:
+  `ctx.t`/`ctx.tp`), keys added to both `en.json` and `pl.json` with matching placeholders and
+  plural families, and a real behavioral/Playwright test proving `en` unchanged + `pl` applied.
+- Mandatory guard: `python scripts/check_i18n.py` (CI `fast` + `scripts/ci_fast.sh`). New native
+  packages require `i18n.catalogs` + `i18n.metadata.pl` in `manifest.json` (files listed in
+  `files[]`); packages guard `tests/test_package_i18n.py` enforces it and rejects new native
+  packages without i18n. Legacy allowlist shrinks with each package migration ticket.
+- Never log missing translations with `console.*` — `core/i18n.js` uses `core/logger.js`.
+- Language preference lives at `GET/POST /api/system/user-preferences`; available locales are
+  read from `locales/index.json` (never glob `*.json`, which would treat `index.json` as a locale).
+
 ## Autonomous Execution Rules
 - **NEVER ask clarifying questions.** If a ticket is ambiguous, choose the simplest, most standard implementation that fits the existing codebase architecture and proceed.
 - **Work loop:** Read the assigned Forgejo issue -> create a new branch (`fix/issue-<id>` or `feat/issue-<id>`) -> implement changes -> run existing tests and linters -> fix any failures -> commit and push -> open a Pull Request referencing `Closes #<id>`.

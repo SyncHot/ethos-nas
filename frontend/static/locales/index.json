@@ -1,0 +1,7 @@
+{
+  "default": "en",
+  "locales": [
+    { "code": "en", "label": "English", "dir": "ltr" },
+    { "code": "pl", "label": "Polski", "dir": "ltr" }
+  ]
+}

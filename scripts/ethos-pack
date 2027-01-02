@@ -41,6 +41,106 @@ RESERVED = {"packages", "trash", "snapshots", "thumbnails", "temp_chunks", "wall
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 WHEEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,200}\.whl$")
+I18N_PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _declared_paths(manifest: dict) -> set[str]:
+    paths: set[str] = set()
+    for item in manifest.get("files") or []:
+        if isinstance(item, str):
+            paths.add(Path(item).as_posix())
+        elif isinstance(item, dict):
+            paths.add(Path(str(item.get("path") or "")).as_posix())
+    return paths
+
+
+def _normalize_i18n(pkg_id: str, pkg_dir: Path, manifest: dict) -> dict | None:
+    """Validate the manifest `i18n` block (metadata translations + native catalogs).
+
+    English `name`/`description` stay canonical; `i18n.metadata[locale]` carries
+    translations and `i18n.catalogs[locale]` points at flat JSON catalogs that
+    must be declared in `files[]` with matching keys/placeholders across locales.
+    """
+    raw = manifest.get("i18n")
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError(f"{pkg_id}: i18n must be an object")
+    default = str(raw.get("default") or "").strip()
+    if not default:
+        raise ValueError(f"{pkg_id}: i18n.default is required")
+    metadata = raw.get("metadata") or {}
+    if not isinstance(metadata, dict):
+        raise ValueError(f"{pkg_id}: i18n.metadata must be an object")
+    for locale, values in metadata.items():
+        if not isinstance(locale, str) or not locale.strip():
+            raise ValueError(f"{pkg_id}: i18n.metadata locale key must be a non-empty string")
+        if not isinstance(values, dict):
+            raise ValueError(f"{pkg_id}: i18n.metadata[{locale!r}] must be an object")
+        for field, value in values.items():
+            if not isinstance(field, str) or not field.strip():
+                raise ValueError(f"{pkg_id}: i18n.metadata[{locale!r}] field key must be non-empty")
+            if not isinstance(value, str):
+                raise ValueError(f"{pkg_id}: i18n.metadata[{locale!r}][{field!r}] must be a string")
+    catalogs_raw = raw.get("catalogs") or {}
+    if not isinstance(catalogs_raw, dict):
+        raise ValueError(f"{pkg_id}: i18n.catalogs must be an object")
+    declared = _declared_paths(manifest)
+    catalogs: dict[str, str] = {}
+    parsed: dict[str, dict[str, str]] = {}
+    for locale, rel in catalogs_raw.items():
+        if not isinstance(locale, str) or not locale.strip():
+            raise ValueError(f"{pkg_id}: i18n.catalogs locale key must be a non-empty string")
+        if not isinstance(rel, str) or not rel.strip():
+            raise ValueError(f"{pkg_id}: i18n.catalogs[{locale!r}] must be a path string")
+        pure = Path(rel)
+        if pure.is_absolute() or ".." in pure.parts:
+            raise ValueError(f"{pkg_id}: i18n catalog path must stay inside the package: {rel}")
+        normalized_path = pure.as_posix()
+        if normalized_path not in declared:
+            raise ValueError(
+                f"{pkg_id}: i18n catalog {normalized_path!r} must be listed in files[]")
+        absolute = (pkg_dir / pure).resolve()
+        if pkg_dir.resolve() not in absolute.parents or not absolute.is_file():
+            raise ValueError(f"{pkg_id}: i18n catalog not found: {rel}")
+        try:
+            doc = json.loads(absolute.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"{pkg_id}: i18n catalog {rel!r} is not valid JSON: {exc}") from exc
+        if not isinstance(doc, dict):
+            raise ValueError(f"{pkg_id}: i18n catalog {rel!r} must be a flat JSON object")
+        for key, value in doc.items():
+            if not isinstance(key, str) or not key.strip():
+                raise ValueError(f"{pkg_id}: i18n catalog {rel!r} has an empty key")
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{pkg_id}: i18n catalog {rel!r} key {key!r} needs a non-empty string")
+        catalogs[locale] = normalized_path
+        parsed[locale] = doc
+    if catalogs and default not in catalogs:
+        raise ValueError(f"{pkg_id}: i18n.catalogs must include the default locale {default!r}")
+    if parsed:
+        reference_locale = default if default in parsed else next(iter(parsed))
+        reference = parsed[reference_locale]
+        for locale, doc in parsed.items():
+            missing = sorted(set(reference) - set(doc))
+            extra = sorted(set(doc) - set(reference))
+            if missing:
+                raise ValueError(f"{pkg_id}: i18n catalog {locale!r} missing keys: {missing[:5]}")
+            if extra:
+                raise ValueError(f"{pkg_id}: i18n catalog {locale!r} extra keys: {extra[:5]}")
+        for key in sorted(reference):
+            expected = set(I18N_PLACEHOLDER_RE.findall(reference[key]))
+            for locale, doc in parsed.items():
+                actual = set(I18N_PLACEHOLDER_RE.findall(doc[key]))
+                if actual != expected:
+                    raise ValueError(
+                        f"{pkg_id}: i18n catalog {locale!r} key {key!r} placeholders {sorted(actual)} != {sorted(expected)}")
+    normalized: dict = {"default": default}
+    if metadata:
+        normalized["metadata"] = metadata
+    if catalogs:
+        normalized["catalogs"] = catalogs
+    return normalized
 # Tags that move under the signed compose file: a rebuild would not be a rebuild.
 FLOATING_TAGS = {"latest", "stable", "edge", "main", "master", "nightly", "beta",
                  "alpha", "dev", "unstable", "release", "rolling"}
@@ -188,6 +288,9 @@ def _normalize_manifest(pkg_dir: Path, manifest: dict, base_url: str) -> tuple[d
     normalized["schema"] = 2
     normalized["compose"] = compose
     normalized["files"] = files
+    i18n = _normalize_i18n(pkg_id, pkg_dir, manifest)
+    if i18n is not None:
+        normalized["i18n"] = i18n
 
     python = manifest.get("python")
     if python is not None:
@@ -335,7 +438,7 @@ def cmd_build(args) -> int:
             added_at = _backfill_added_at(repo, pkg_id) or published.get("generated_at") or now_iso_val
         if not updated_at:
             updated_at = prev.get("updated_at") if prev else now_iso_val
-        entries.append({
+        entry = {
             "id": normalized["id"],
             "name": normalized["name"],
             "version": normalized["version"],
@@ -366,7 +469,10 @@ def cmd_build(args) -> int:
             "size_bytes": size,
             "added_at": added_at,
             "updated_at": updated_at,
-        })
+        }
+        if normalized.get("i18n"):
+            entry["i18n"] = normalized["i18n"]
+        entries.append(entry)
 
     unchanged = published.get("schema") == 2 and published.get("packages") == entries
     if unchanged:
@@ -621,6 +727,11 @@ def _lint_manifest(pkg_dir: Path, manifest: dict) -> tuple[list[str], list[str]]
     for url in manifest.get("screenshots") or []:
         if not str(url).startswith("https://"):
             errors.append(f"{pkg_id}: screenshot is not https: {url}")
+    if manifest.get("i18n") is not None:
+        try:
+            _normalize_i18n(pkg_id, pkg_dir, manifest)
+        except ValueError as exc:
+            errors.append(str(exc))
     data = manifest.get("data") if isinstance(manifest.get("data"), dict) else {}
     data_declared = bool(str(data.get("mount") or "").strip() or str(data.get("label") or "").strip())
     # `data.uid`/`gid` is an explicit identity: EthOS creates the folder and grants

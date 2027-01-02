@@ -10,6 +10,8 @@
 // a pure move with no behaviour changes.
 
 import { escapeHtml, escapeAttr, jsAttr } from './core/utils.js';
+import { t } from './core/i18n.js';
+import { loadPackageI18n } from './core/package-i18n.js';
 import { apiFetch, apiJsonFetch, apiRequest } from './core/api.js';
 import { addNotification, openNotifications } from './core/notification-center.js';
 import { showAlert, showConfirm, showFormModal } from './core/modal.js';
@@ -70,7 +72,7 @@ async function _renderNativePackage(pkg, container) {
     setPackageIdentity([pkg]);
     container.style.padding = '0';
     container.style.overflow = 'hidden';
-    container.textContent = 'Loading package UI…';
+    container.textContent = t('package_window.loading');
     try {
         const response = await apiFetch(`/api/packages/${encodeURIComponent(pkg.id)}/ui/${pkg.ui.entry}`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -86,8 +88,13 @@ async function _renderNativePackage(pkg, container) {
             : (typeof module.default === 'function' ? module.default : null);
         if (!render) throw new Error('Module does not export render(container, ctx)');
         const base = `/api/packages/${encodeURIComponent(pkg.id)}`;
+        const pi18n = await loadPackageI18n(pkg, apiFetch);
         const ctx = {
             pkg,
+            t: pi18n.t,
+            tp: pi18n.tp,
+            locale: pi18n.locale,
+            locales: pi18n.locales,
             apiFetch,
             apiJsonFetch,
             pickFile,
@@ -135,7 +142,7 @@ async function _renderNativePackage(pkg, container) {
     } catch (err) {
         const box = document.createElement('div');
         box.style.cssText = 'padding:28px;color:#f87171;font:13px system-ui,sans-serif;line-height:1.6;';
-        box.textContent = `Nie udało się załadować UI pakietu: ${err?.detail || err?.message || err}`;
+        box.textContent = t('package_window.load_error', { detail: err?.detail || err?.message || err });
         container.replaceChildren(box);
     }
 }
@@ -239,7 +246,7 @@ export async function _renderGenericPackage(winId, container = null) {
                 link.click();
                 link.remove();
             });
-            const reload = el('button', { class: 'btn-ghost', testid: `pkg-reload-ui-${pkg.id}`, style: 'padding:5px 10px;font-size:11px;border-radius:7px;' }, txt('Reload UI'));
+            const reload = el('button', { class: 'btn-ghost', testid: `pkg-reload-ui-${pkg.id}`, style: 'padding:5px 10px;font-size:11px;border-radius:7px;' }, txt(t('package_window.reload_ui')));
             // EthOS cannot authenticate a page served from the package's own port,
             // a browser refuses an http frame inside an https page, and some apps
             // send X-Frame-Options (a blocked frame fires no event, so the manifest
@@ -279,7 +286,7 @@ export async function _renderGenericPackage(winId, container = null) {
             const frame = el('iframe', {
                 testid: `pkg-ui-frame-${pkg.id}`,
                 src: themedUiUrl(currentTheme()),
-                title: `${name} interface`,
+                title: t('package_window.iframe_title', { name }),
                 sandbox: 'allow-scripts allow-forms allow-same-origin allow-popups allow-downloads',
                 style: 'flex:1;width:100%;min-height:0;border:0;background:#0b1220;display:block;',
             });

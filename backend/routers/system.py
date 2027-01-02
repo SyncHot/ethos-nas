@@ -11,6 +11,7 @@ WebSocket:
 """
 
 import asyncio
+import json
 import logging
 import os
 import signal
@@ -22,7 +23,7 @@ from pathlib import Path
 from typing import Optional
 
 import psutil
-from fastapi import (
+from fastapi import (  # pyright: ignore[reportMissingImports]
     APIRouter,
     BackgroundTasks,
     Depends,
@@ -34,7 +35,7 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field  # pyright: ignore[reportMissingImports]
 
 from backend.config import APP_VERSION, INSTALL_DIR, settings
 from backend.services import json_store
@@ -972,14 +973,48 @@ def _user_prefs_path(username: str) -> Path:
     return settings.DATA_DIR / "user-preferences" / f"{username}.json"
 
 
-def _allowed_locales() -> list[str]:
-    if not LOCALES_DIR.exists():
-        return [_DEFAULT_LOCALE]
+def _locale_index() -> dict:
+    """Read locales/index.json (single source of truth); return safe defaults."""
+    index_path = LOCALES_DIR / "index.json"
     try:
-        return [p.stem for p in LOCALES_DIR.glob("*.json")]
-    except Exception:
-        logger.debug("Could not list locales", exc_info=True)
-        return [_DEFAULT_LOCALE]
+        data = json.loads(index_path.read_text(encoding="utf-8"))
+        locales = [
+            {
+                "code": str(item.get("code") or "").strip(),
+                "label": str(item.get("label") or item.get("code") or "").strip(),
+                "dir": "rtl" if item.get("dir") == "rtl" else "ltr",
+            }
+            for item in (data.get("locales") or [])
+            if isinstance(item, dict) and str(item.get("code") or "").strip()
+        ]
+        default = str(data.get("default") or "").strip() or _DEFAULT_LOCALE
+        if not locales:
+            raise ValueError("index.json has no locales")
+        codes = [item["code"] for item in locales]
+        if default not in codes:
+            default = codes[0]
+        return {"default": default, "locales": locales}
+    except (OSError, ValueError, TypeError) as exc:
+        logger.warning("Could not read locale index %s: %s", index_path, exc)
+        # Legacy fallback: locale catalogs without an index (never treat index as a locale).
+        try:
+            codes = sorted(
+                p.stem for p in LOCALES_DIR.glob("*.json") if p.name != "index.json"
+            )
+        except OSError:
+            codes = []
+        if not codes:
+            codes = [_DEFAULT_LOCALE]
+        locales = [{"code": code, "label": code, "dir": "ltr"} for code in codes]
+        return {"default": _DEFAULT_LOCALE if _DEFAULT_LOCALE in codes else codes[0], "locales": locales}
+
+
+def _allowed_locales() -> list[str]:
+    return [item["code"] for item in _locale_index()["locales"]]
+
+
+def _default_locale() -> str:
+    return _locale_index()["default"]
 
 
 class _UserPreferencesUpdate(BaseModel):
@@ -995,10 +1030,13 @@ async def get_user_preferences(request: Request) -> dict:
     if not username:
         raise HTTPException(status_code=400, detail="User not identified")
     path = _user_prefs_path(username)
+    index = _locale_index()
     store = json_store.get(path, dict)
     data = store.load()
-    locale = data.get("locale") or _DEFAULT_LOCALE
-    return {"locale": locale}
+    locale = data.get("locale") or index["default"]
+    if locale not in _allowed_locales():
+        locale = index["default"]
+    return {"locale": locale, "locales": index["locales"]}
 
 
 @router.post("/user-preferences")
@@ -1010,7 +1048,8 @@ async def update_user_preferences(request: Request, body: _UserPreferencesUpdate
     if not username:
         raise HTTPException(status_code=400, detail="User not identified")
     locale = body.locale.strip()
-    allowed = _allowed_locales()
+    index = _locale_index()
+    allowed = [item["code"] for item in index["locales"]]
     if locale not in allowed:
         raise HTTPException(status_code=400, detail=f"Unsupported locale '{locale}'. Allowed: {', '.join(allowed)}")
     path = _user_prefs_path(username)
@@ -1027,7 +1066,7 @@ async def update_user_preferences(request: Request, body: _UserPreferencesUpdate
 
     store.update(_mutator)
     logger.info("User %s locale updated to %s", username, locale)
-    return {"locale": locale}
+    return {"locale": locale, "locales": index["locales"]}
 
 
 @router.put("/user-preferences")

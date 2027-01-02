@@ -79,6 +79,7 @@ SETTINGS_SECTIONS = (
     "system",
     "users",
     "appearance",
+    "language",
     "about",
 )
 SETTINGS_TESTIDS = (

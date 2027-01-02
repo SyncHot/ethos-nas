@@ -7,6 +7,23 @@ import { appMiniTileHtml } from './app-icons.js';
 import { ICON_SIZES, uiIcon } from './icons.js';
 import { setLogContext } from './logger.js';
 import { isCardShellActive, openCard } from './shell-variant.js';  // issue 152 card-grid shell variant
+import { t, localizePackageField } from './i18n.js';
+
+const _CORE_TITLE_KEYS = {
+    storage: 'app.storage.title', files: 'app.files.title', terminal: 'app.terminal.title',
+    security: 'app.security.title', smart: 'app.smart.title', network: 'app.network.title',
+    settings: 'app.settings.title', processes: 'app.processes.title', logs: 'app.logs.title',
+    packages: 'app.packages.title', cron: 'app.cron.title', audit: 'app.audit.title',
+    services: 'app.services.title', overview: 'app.overview.title', search: 'app.search.title',
+    sharing: 'app.sharing.title', podcast: 'app.podcast.title', cloud_sync: 'app.cloud_sync.title',
+};
+
+function _coreTitle(appId, fallback) {
+    const key = _CORE_TITLE_KEYS[appId];
+    if (!key) return fallback;
+    const translated = t(key);
+    return translated === key ? fallback : translated;
+}
 
 // Browser diagnostics carry the app name of the focused window (docs/logs.md).
 function _setLogApp(appId) {
@@ -120,7 +137,7 @@ export function setPackageIdentity(packages) {
     for (const pkg of Array.isArray(packages) ? packages : []) {
         if (!pkg || !pkg.id) continue;
         _pkgIdentity.set(String(pkg.id), {
-            name: typeof pkg.name === 'string' ? pkg.name : '',
+            name: localizePackageField(pkg, 'name') || (typeof pkg.name === 'string' ? pkg.name : ''),
             icon: typeof pkg.icon === 'string' ? pkg.icon : '',
             icon_url: typeof pkg.icon_url === 'string' ? pkg.icon_url : '',
         });
@@ -160,7 +177,7 @@ function _openAsCard(appId, renderFn) {
     const info = APP_INFO[appId] || ['chart', _pkgFallbackName(appId)];
     const [icon, title] = pkgMeta
         ? [_pkgIconHtml(pkgMeta), pkgMeta.name || _pkgFallbackName(appId)]
-        : [uiIcon(info[0], ICON_SIZES.xl), info[1]];
+        : [uiIcon(info[0], ICON_SIZES.xl), _coreTitle(appId, info[1])];
     openCard({
         appId,
         icon: appMiniTileHtml(appId) || icon,
@@ -193,7 +210,8 @@ export function openApp(appId, renderFn) {
 
     const titleIconSpan = document.createElement('span'); titleIconSpan.className = 'window-title-icon';
     const titleTextSpan = document.createElement('span'); titleTextSpan.className = 'window-title-text';
-    winEl.innerHTML = `<div class="window-header"><div class="window-controls"><button class="win-btn win-btn-close close-btn" data-glyph="×" title="Close" aria-label="Close window"></button><button class="win-btn win-btn-min minimize-btn" data-glyph="−" title="Minimize" aria-label="Minimize window"></button><button class="win-btn win-btn-max maximize-btn" data-glyph="+" title="Maximize" aria-label="Maximize or restore window"></button></div><span class="window-title"></span></div><div class="window-body"></div>${RESIZE_HANDLES}`;
+    // pi-lens-ignore: no-inner-html-js -- static chrome template, no interpolated user data
+    winEl.innerHTML = `<div class="window-header"><div class="window-controls"><button class="win-btn win-btn-close close-btn" data-glyph="×" title="${escapeAttr(t('shell.window.close'))}" aria-label="${escapeAttr(t('shell.window.close_aria'))}"></button><button class="win-btn win-btn-min minimize-btn" data-glyph="−" title="${escapeAttr(t('shell.window.minimize'))}" aria-label="${escapeAttr(t('shell.window.minimize_aria'))}"></button><button class="win-btn win-btn-max maximize-btn" data-glyph="+" title="${escapeAttr(t('shell.window.maximize'))}" aria-label="${escapeAttr(t('shell.window.maximize_aria'))}"></button></div><span class="window-title"></span></div><div class="window-body"></div>${RESIZE_HANDLES}`;
 
     const minimizeBtn = winEl.querySelector('.minimize-btn');
     const maximizeBtn = winEl.querySelector('.maximize-btn');
@@ -239,7 +257,7 @@ export function openApp(appId, renderFn) {
     const info = APP_INFO[appId] || ['chart', _pkgFallbackName(appId)];
     const [icon, title] = pkgMeta
         ? [_pkgIconHtml(pkgMeta), pkgMeta.name || _pkgFallbackName(appId)]
-        : [uiIcon(info[0], ICON_SIZES.xl), info[1]];
+        : [uiIcon(info[0], ICON_SIZES.xl), _coreTitle(appId, info[1])];
     const tileHtml = appMiniTileHtml(appId); // gradient mini-tile for known apps, '' otherwise
 
     // T-MW: Count existing windows for this appId to determine instance number
@@ -289,7 +307,7 @@ export function _refreshInstanceNumbers() {
         idx[v.appId] = (idx[v.appId] || 0) + 1;
         const n = idx[v.appId];
         if (v._titleText) {
-            const baseTitle = v.baseTitle || (APP_INFO[v.appId] ? APP_INFO[v.appId][1] : _pkgFallbackName(v.appId));
+            const baseTitle = v.baseTitle || (APP_INFO[v.appId] ? _coreTitle(v.appId, APP_INFO[v.appId][1]) : _pkgFallbackName(v.appId));
             const displayTitle = n > 1 ? `${baseTitle} [${n}]` : baseTitle;
             v.title = displayTitle;
             v._titleText.textContent = displayTitle;
@@ -369,7 +387,7 @@ function _createTaskbarItem(w) {
     btn.setAttribute('data-win-id', w.element.id);
     btn.setAttribute('role', 'button');
     btn.setAttribute('tabindex', '0');
-    btn.setAttribute('aria-label', `${w.title} window`);
+    btn.setAttribute('aria-label', t('shell.window.aria', { title: w.title }));
     btn.innerHTML = `<span class="taskbar-item-icon">${w.icon}</span><span>${escapeHtml(w.title)}</span>`;
     const targetEl = w.element;
     btn.onclick = function () {

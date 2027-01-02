@@ -65,6 +65,7 @@ SECTIONS = [
     ("users", ".ui-table"),
     ("groups", '[data-testid="settings-groups-panel"]'),
     ("appearance", '[data-testid="wp-custom-preview"]'),
+    ("language", '[data-testid="settings-language-panel"]'),
     ("about", ".ui-table"),
 ]
 
@@ -177,7 +178,7 @@ def main() -> int:
             return 1
 
         try:
-            from playwright.sync_api import sync_playwright
+            from playwright.sync_api import sync_playwright  # pyright: ignore[reportMissingImports]
         except ImportError:
             print("playwright is not installed — skipping")
             return 0

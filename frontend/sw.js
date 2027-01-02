@@ -24,7 +24,7 @@
  * activate.
  */
 
-const CACHE_VERSION = 'ethos-shell-v15';
+const CACHE_VERSION = 'ethos-shell-v16';
 const MEDIA_CACHE = 'ethos-media-v1';
 const MEDIA_PREFIX = '/__media/';
 const BOOKS_CACHE = 'ethos-books-v1';
@@ -50,6 +50,13 @@ const SHELL_URLS = [
     '/static/vendor/xterm/xterm.css',
     '/static/vendor/xterm/xterm.js',
     '/static/vendor/xterm/addon-fit.js',
+    // i18n index + catalogs + core runtime are precached so installed PWAs
+    // open in the last chosen language even with no network at all.
+    '/static/locales/index.json',
+    '/static/locales/en.json',
+    '/static/locales/pl.json',
+    '/static/core/i18n.js',
+    '/static/core/logger.js',
     // Sticky Notes PWA: the standalone capture page and its shell. The module
     // graph below `/static/notes/` is cached on first visit by the fetch
     // handler, so an installed PWA opens offline after one online load.
