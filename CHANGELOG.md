@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.24] - 2027-01-02
+
+### Changed
+
+- chore(#1137): commit leftover ticket changes
+- fix(backup): delete_peer persists removal (#1137)
+
 ## [2.113.23] - 2027-01-02
 
 ### Changed
