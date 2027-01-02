@@ -177,7 +177,12 @@ async def replicate(local_dir: str, remote: dict, generation: str, op: Operation
         )
     await run([binary, "rmdirs", history, "--leave-root", *_config_args()], capture=True)
 
-    spec = {"status": "success", "detail": f"{latest} · history kept {keep_days} days", "verify_status": verify_status, "verify_detail": verify_detail}
+    spec = {
+        "status": "success",
+        "detail": f"{latest} · history kept {keep_days} days",
+        "verify_status": verify_status,
+        "verify_detail": verify_detail,
+    }
     if verify_status == "warning":
         spec["status"] = "warning"
     logger.info("Backup %s: replicated %s to %s", op.schedule_id, os.path.basename(local_dir), latest)
@@ -207,13 +212,21 @@ def create_encrypted_remote(base_remote: str, remote_name: str, password: Option
     # create rclone crypt remote
     salt = secrets.token_hex(16)
     args = [
-        binary, "config", "create", remote_name, "crypt",
-        "parent", base_remote,
-        "password", password,
-        "salt", salt,
+        binary,
+        "config",
+        "create",
+        remote_name,
+        "crypt",
+        "parent",
+        base_remote,
+        "password",
+        password,
+        "salt",
+        salt,
     ] + _config_args()
     # run synchronously
     import subprocess
+
     result = subprocess.run(args, capture_output=True, text=True, timeout=60)
     if result.returncode != 0:
         safe_err = result.stderr.replace(password, "***")
@@ -246,4 +259,9 @@ def create_encrypted_remote(base_remote: str, remote_name: str, password: Option
         raise
     os.replace(tmp_path, escrow_path)
     logger.info("Created encrypted rclone remote %s over %s (escrow %s)", remote_name, base_remote, escrow_path)
-    return {"remote_name": remote_name, "base_remote": base_remote, "escrow_path": escrow_path, "password_masked": "***"}
+    return {
+        "remote_name": remote_name,
+        "base_remote": base_remote,
+        "escrow_path": escrow_path,
+        "password_masked": "***",
+    }
