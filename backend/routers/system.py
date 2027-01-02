@@ -315,7 +315,7 @@ async def test_shutdown_policy(req: _ShutdownPolicyTestRequest) -> dict:
 async def ws_stats(websocket: WebSocket) -> None:
     """Stream system metrics as JSON every STATS_INTERVAL seconds."""
     # Validate JWT from query params before accepting connection
-    token = websocket.url.query.split("token=")[-1] if "token=" in websocket.url.query else ""
+    token = websocket.query_params.get("token", "")
     from backend.routers.auth import _verify_token
 
     payload = _verify_token(token)

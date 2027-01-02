@@ -141,6 +141,10 @@ def main() -> int:
             check("second frame is a newer snapshot",
                   admin_frames[1].get("uptime_seconds", 0) >= first.get("uptime_seconds", 0))
 
+            extra_frames = await frames(f"{ws_base}/ws/stats?token={admin}&x=1", 1)
+            check("token with extra query params works",
+                  bool(extra_frames) and expected <= set(extra_frames[0]))
+
             user_frames = await frames(f"{ws_base}/ws/stats?token={user}", 1)
             check("plain user receives a snapshot (JWT-only endpoint)",
                   bool(user_frames) and expected <= set(user_frames[0]))
