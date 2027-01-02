@@ -71,7 +71,8 @@ def test_future_version_is_never_overwritten(tmp_path: Path):
     assert vstore.load() == {}, "future version load returns default"
     assert json.loads(versioned.read_text())["version"] == 99, "future version file untouched"
     vstore.save({"after": True})
-    assert json.loads(versioned.read_text())["version"] == 1, "save stamps the current version"
+    assert json.loads(versioned.read_text())["version"] == 99, "save does not downgrade version"
+    assert json.loads(versioned.read_text())["data"] == "future", "save does not destroy existing data"
 
 
 def test_update_persists_mutations(tmp_path: Path):
