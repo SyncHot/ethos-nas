@@ -104,8 +104,22 @@ delegate(document.getElementById('loginOverlay'), 'click', '[data-action="toggle
     'toggle-password-visibility': (_e, el) => {
         const p = document.getElementById('loginPassword');
         if (!p) return;
-        p.type = p.type === 'password' ? 'text' : 'password';
-        el.textContent = p.type === 'password' ? '👁️' : '👁️‍🗨️';
+        const isVisible = p.type === 'password';
+        p.type = isVisible ? 'text' : 'password';
+        const pressed = p.type === 'text';
+        el.setAttribute('aria-pressed', pressed);
+        el.setAttribute('aria-label', pressed ? 'Hide password' : 'Show password');
+        // Update icon: eye open vs eye closed
+        const svg = el.querySelector('svg');
+        if (svg) {
+            if (pressed) {
+                // show eye with slash (closed)
+                svg.innerHTML = '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path d="M9 9l6 6"/>';
+            } else {
+                // show eye open
+                svg.innerHTML = '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>';
+            }
+        }
     },
 });
 
