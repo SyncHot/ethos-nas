@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.20] - 2027-01-02
+
+### Changed
+
+- chore(#1134): commit leftover ticket changes
+- test(user_isolation): update expectations for admin-only gallery/video config (#1134)
+- fix(auth): require admin for gallery/video config endpoints (#1134)
+
 ## [2.113.19] - 2027-01-02
 
 ### Changed
