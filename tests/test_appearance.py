@@ -169,6 +169,25 @@ def main() -> int:
             f"HTTP {r.status_code} len={len(r.content)}",
         )
 
+        # Size limit: upload >8 MB must be rejected with 413
+        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".png")
+        try:
+            tmp.write(b"\x00" * (8 * 1024 * 1024 + 1))
+            tmp.flush()
+            tmp.close()
+            with open(tmp.name, "rb") as f:
+                r = requests.post(
+                    f"{BASE}/api/appearance/wallpaper/upload",
+                    headers=H,
+                    files={"file": (os.path.basename(tmp.name), f, "image/png")}
+                )
+            check("POST upload >8MB → 413", r.status_code == 413, f"HTTP {r.status_code}")
+        finally:
+            try:
+                os.unlink(tmp.name)
+            except Exception:
+                pass
+
         # Unsupported type rejected.
         r = requests.post(
             f"{BASE}/api/appearance/wallpaper/upload", headers=H, files={"file": ("evil.gif", b"GIF89a", "image/gif")}

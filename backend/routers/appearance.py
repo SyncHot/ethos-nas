@@ -25,9 +25,9 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, File, Header, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from fastapi import APIRouter, File, Header, HTTPException, Request, UploadFile  # pyright: ignore[reportMissingImports]
+from fastapi.responses import FileResponse  # pyright: ignore[reportMissingImports]
+from pydantic import BaseModel  # pyright: ignore[reportMissingImports]
 
 from backend.config import settings
 
@@ -178,20 +178,28 @@ async def upload_wallpaper(request: Request, file: UploadFile = File(...)) -> di
     if ext is None:
         raise HTTPException(400, "Only JPEG, PNG or WebP images are supported")
 
-    body = await file.read()
-    if not body:
-        raise HTTPException(400, "Empty file")
-    if len(body) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, f"Image too large (max {MAX_UPLOAD_BYTES // (1024 * 1024)} MB)")
-
     CUSTOM_DIR.mkdir(parents=True, exist_ok=True)
     filename = f"{username}{ext}"
     # Atomic-ish write: tmp in same dir + replace.
     fd, tmp = tempfile.mkstemp(dir=str(CUSTOM_DIR), prefix=f".{username}-", suffix=ext)
+    total = 0
     try:
         with os.fdopen(fd, "wb") as f:
-            f.write(body)
+            while True:
+                chunk = await file.read(65536)
+                if not chunk:
+                    break
+                if total + len(chunk) > MAX_UPLOAD_BYTES:
+                    raise HTTPException(413, f"Image too large (max {MAX_UPLOAD_BYTES // (1024 * 1024)} MB)")
+                f.write(chunk)
+                total += len(chunk)
+        if total == 0:
+            raise HTTPException(400, "Empty file")
         os.replace(tmp, CUSTOM_DIR / filename)
+    except HTTPException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
     except Exception:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -205,7 +213,7 @@ async def upload_wallpaper(request: Request, file: UploadFile = File(...)) -> di
         data[username] = rec
         _save_store(data)
 
-    logger.info("Uploaded custom wallpaper for %s (%d bytes)", username, len(body))
+    logger.info("Uploaded custom wallpaper for %s (%d bytes)", username, total)
     return {"status": "ok", "username": username, "wallpaper": CUSTOM_ID,
             "custom_url": "/api/appearance/wallpaper/image"}
 
