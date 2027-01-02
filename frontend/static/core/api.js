@@ -3,9 +3,9 @@
 let _token = null;
 
 export function getToken() {
-    if (_token) return _token;
     const stored = localStorage.getItem('token');
-    if (stored) _token = stored;
+    if (stored) { _token = stored; return _token; }
+    _token = null;
     return _token;
 }
 

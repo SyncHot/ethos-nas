@@ -1,6 +1,6 @@
 // EthOS NAS — Firewall & Access Control (rail: Overview · UFW · Intrusions · Logins · Bans)
 import { escapeAttr, escapeHtml } from '../core/utils.js';
-import { apiRequest, notifySessionEnd } from '../core/api.js';
+import { apiRequest, notifySessionEnd, setToken } from '../core/api.js';
 import { notify } from '../core/notification-center.js';
 import { showAlert, showConfirm, showFormModal } from '../core/modal.js';
 import { uiIcon, ICON_SIZES } from '../core/icons.js';
@@ -1410,6 +1410,7 @@ async function _fillSessions(isCurrent) {
                     notifySessionEnd();
                     localStorage.removeItem('token');
                     localStorage.removeItem('user');
+                    setToken(null);
                     const overlay = document.getElementById('loginOverlay');
                     if (overlay) overlay.style.display = 'flex';
                     return;
