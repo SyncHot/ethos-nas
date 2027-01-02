@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.35] - 2027-01-02
+
+### Changed
+
+- chore(#1149): commit leftover ticket changes
+- fix(issue-1149): add user-preferences i18n endpoint (#1149)
+
 ## [2.113.34] - 2027-01-02
 
 ### Changed
