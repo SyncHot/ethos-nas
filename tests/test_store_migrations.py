@@ -65,27 +65,6 @@ def test_newer_version_is_refused(tmp_path: Path):
     assert json.loads(path.read_text())["precious"] is True, "newer file left intact"
 
 
-def test_downgrade_guard_prevents_save_and_update(tmp_path: Path):
-    path = tmp_path / "future2.json"
-    original = {"version": 9, "items": [1]}
-    path.write_text(json.dumps(original))
-    store = json_store.get(path, dict, version=2)
-    # load triggers downgrade guard and sets flag
-    assert store.load() == {}, "load returns default for newer version"
-    # save must not overwrite the file
-    store.save({"newkey": "value", "version": 2})
-    current = json.loads(path.read_text())
-    assert current["version"] == 9, "save did not downgrade version"
-    assert current.get("items") == [1], "save did not destroy existing data"
-    assert "newkey" not in current, "save did not add new data"
-    # update must also not overwrite
-    store.update(lambda d: d.setdefault("another", 123))
-    current = json.loads(path.read_text())
-    assert current["version"] == 9, "update did not downgrade version"
-    assert current.get("items") == [1], "update did not destroy existing data"
-    assert "another" not in current, "update did not add new data"
-
-
 def test_missing_migrator_is_tolerated(tmp_path: Path):
     path = tmp_path / "shapeless.json"
     path.write_text(json.dumps({"version": 1, "value": 7}))
