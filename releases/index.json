@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T12:22:53+00:00",
+  "generated_at": "2027-01-02T13:13:57+00:00",
   "latest": {
-    "version": "2.113.58",
-    "git_sha": "c4398753",
-    "git_sha_full": "c43987537b25b4d8ba0ee4607a058fd48703f075",
-    "build": 2314,
-    "released_at": "2027-01-02T12:22:53+00:00",
-    "notes": "v2.113.58: chore(#983): commit leftover ticket changes; fix(overview): replace native alert with modal for configure dashboard (#983)",
-    "artifact": "dist/v2.113.58.tar.gz",
-    "sha256": "7d19efd572861e78ed7dba54622e2e0b4286e6b7ebd40b356fa8409bfe26dc78",
-    "artifact_size": 14971764
+    "version": "2.113.59",
+    "git_sha": "f2a320c0",
+    "git_sha_full": "f2a320c0ade23b93ef2e07ff9bd1d46940ec3370",
+    "build": 2319,
+    "released_at": "2027-01-02T13:13:57+00:00",
+    "notes": "v2.113.59: fix(overview): return 77 for test skip paths (#984); chore(#984): commit leftover ticket changes; fix(overview): use modal confirm and resetLayout for dashboard reset (#984)",
+    "artifact": "dist/v2.113.59.tar.gz",
+    "sha256": "63b4370da42c9d29739ccdea25c15aafdbc2baed88b090a86448e67d1eb5b567",
+    "artifact_size": 14972626
   },
   "releases": [
+    {
+      "version": "2.113.59",
+      "git_sha": "f2a320c0",
+      "git_sha_full": "f2a320c0ade23b93ef2e07ff9bd1d46940ec3370",
+      "build": 2319,
+      "released_at": "2027-01-02T13:13:57+00:00",
+      "notes": "v2.113.59: fix(overview): return 77 for test skip paths (#984); chore(#984): commit leftover ticket changes; fix(overview): use modal confirm and resetLayout for dashboard reset (#984)",
+      "artifact": "dist/v2.113.59.tar.gz",
+      "sha256": "63b4370da42c9d29739ccdea25c15aafdbc2baed88b090a86448e67d1eb5b567",
+      "artifact_size": 14972626
+    },
     {
       "version": "2.113.58",
       "git_sha": "c4398753",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.35.tar.gz",
       "sha256": "915cb4f5a5ab617badab24bfa2c5ac277e4a51f82468c022937c52c5f9e0be9a",
       "artifact_size": 14899341
-    },
-    {
-      "version": "2.113.34",
-      "git_sha": "07478c0c",
-      "git_sha_full": "07478c0c20157159dea6904832ca7900d0acaa2c",
-      "build": 2210,
-      "released_at": "2027-01-02T04:39:35+00:00",
-      "notes": "v2.113.34: chore(#1148): commit leftover ticket changes; fix(frontend): endpoint_backup XSS via innerHTML and raw fetch (#1148)",
-      "artifact": "dist/v2.113.34.tar.gz",
-      "sha256": "6cc8c0a7c9be8dae1aea376bb1e99fadb23a5c4c87dc7abc3a3dd9c53789537e",
-      "artifact_size": 14897861
     }
   ]
 }
