@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.64] - 2027-01-02
+
+### Changed
+
+- fix(ui): replace hardcoded #ef4444 and inline styles in states.js (#988)
+
 ## [2.113.63] - 2027-01-02
 
 ### Changed
