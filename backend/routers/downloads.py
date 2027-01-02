@@ -3348,6 +3348,8 @@ async def nzb_queue(
         target_dir = cfg["download_dir"]
     # Fetch NZB file
     nzb_url_validated = _validate_url(nzb_url)
+    if not nzb_url_validated.lower().startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="Only http/https URLs are allowed for NZB")
     _reject_private_url(nzb_url_validated)
     try:
         import urllib.request
