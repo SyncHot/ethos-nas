@@ -35,6 +35,7 @@ const state = {
     sortAsc: true,
     loading: false,
     lastUpdated: null,
+    inFlight: new Set(),
 };
 
 let shell = null;
@@ -113,6 +114,9 @@ function _counts() {
 function _rowHtml(item) {
     const safe = escapeAttr(item.name);
     const running = _isRunning(item);
+    const key = `${item.kind}:${item.name}`;
+    const busy = state.inFlight.has(key);
+    const disabledAttr = busy ? ' disabled' : '';
     let icon;
     let subLine;
     let badge;
@@ -123,15 +127,17 @@ function _rowHtml(item) {
         icon = uiIcon('container', ICON_SIZES.lg);
         subLine = item.image || '';
         badge = _dockerBadge(item);
+        if (busy) badge = { tone: 'is-info', label: 'Working…' };
         detail = item.ports && item.ports !== '—' ? escapeHtml(item.ports) : '<span class="ui-muted">no published ports</span>';
         actions = running
-            ? `<button class="ui-btn small" data-service-action="stop" data-kind="docker" data-name="${safe}" data-testid="services-action-${safe}-stop">${uiIcon('stop', ICON_SIZES.sm)} Stop</button>
-               <button class="ui-btn small" data-service-action="restart" data-kind="docker" data-name="${safe}" data-testid="services-action-${safe}-restart">${uiIcon('refresh', ICON_SIZES.sm)} Restart</button>`
-            : `<button class="ui-btn small" data-service-action="start" data-kind="docker" data-name="${safe}" data-testid="services-action-${safe}-start">${uiIcon('play', ICON_SIZES.sm)} Start</button>`;
+            ? `<button class="ui-btn small"${disabledAttr} data-service-action="stop" data-kind="docker" data-name="${safe}" data-testid="services-action-${safe}-stop">${uiIcon('stop', ICON_SIZES.sm)} Stop</button>
+               <button class="ui-btn small"${disabledAttr} data-service-action="restart" data-kind="docker" data-name="${safe}" data-testid="services-action-${safe}-restart">${uiIcon('refresh', ICON_SIZES.sm)} Restart</button>`
+            : `<button class="ui-btn small"${disabledAttr} data-service-action="start" data-kind="docker" data-name="${safe}" data-testid="services-action-${safe}-start">${uiIcon('play', ICON_SIZES.sm)} Start</button>`;
     } else {
         icon = uiIcon('settings', ICON_SIZES.lg);
         subLine = item.description || '';
         badge = _unitBadge(item);
+        if (busy) badge = { tone: 'is-info', label: 'Working…' };
         const enabled = item.enabled_state || '';
         detail = enabled === 'enabled'
             ? '<span class="ui-tag is-ok">enabled at boot</span>'
@@ -139,13 +145,13 @@ function _rowHtml(item) {
         actions = item.protected
             ? '<span class="ui-tag is-info">Protected</span>'
             : running
-            ? `<button class="ui-btn small" data-service-action="stop" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-stop">${uiIcon('stop', ICON_SIZES.sm)} Stop</button>
-               <button class="ui-btn small" data-service-action="restart" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-restart">${uiIcon('refresh', ICON_SIZES.sm)} Restart</button>`
-            : `<button class="ui-btn small" data-service-action="start" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-start">${uiIcon('play', ICON_SIZES.sm)} Start</button>`;
+            ? `<button class="ui-btn small"${disabledAttr} data-service-action="stop" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-stop">${uiIcon('stop', ICON_SIZES.sm)} Stop</button>
+               <button class="ui-btn small"${disabledAttr} data-service-action="restart" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-restart">${uiIcon('refresh', ICON_SIZES.sm)} Restart</button>`
+            : `<button class="ui-btn small"${disabledAttr} data-service-action="start" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-start">${uiIcon('play', ICON_SIZES.sm)} Start</button>`;
         if (!item.protected && (enabled === 'enabled' || enabled === 'disabled')) {
             actions += enabled === 'enabled'
-                ? `<button class="ui-btn small" data-service-action="disable" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-disable" title="Disable at boot">Disable</button>`
-                : `<button class="ui-btn small" data-service-action="enable" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-enable" title="Enable at boot">Enable</button>`;
+                ? `<button class="ui-btn small"${disabledAttr} data-service-action="disable" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-disable" title="Disable at boot">Disable</button>`
+                : `<button class="ui-btn small"${disabledAttr} data-service-action="enable" data-kind="systemd" data-name="${safe}" data-testid="services-action-${safe}-enable" title="Enable at boot">Enable</button>`;
         }
     }
 
@@ -247,11 +253,15 @@ function _ethosPanel() {
     }
     const data = state.ethos;
     if (!data) return skeletonRows(3);
+    const busy = state.inFlight.has('ethos:ethos-nas');
     const running = data.active_state === 'running';
     const portOpen = data.port_9000_open;
     const scope = data.scope === 'system' ? 'System' : 'User-level';
     const bootTone = data.enabled_state === 'enabled' ? 'is-ok'
         : data.enabled_state === 'disabled' ? 'is-bad' : '';
+    const disabledAttr = busy ? ' disabled' : '';
+    const statusLabel = busy ? 'Working…' : running ? 'Running' : 'Stopped';
+    const statusTone = busy ? 'is-info' : running ? 'is-ok' : 'is-bad';
     return `<section class="ui-panel" data-testid="ethos-service-card">
         <div class="ui-toolbar">
             <div>
@@ -265,7 +275,7 @@ function _ethosPanel() {
         </div>
         <div class="ui-panel-body" data-testid="ethos-status-content">
             <div class="ui-row">
-                <span class="ui-tag ${running ? 'is-ok' : 'is-bad'}" data-testid="ethos-status-badge">${running ? 'Running' : 'Stopped'}</span>
+                <span class="ui-tag ${statusTone}" data-testid="ethos-status-badge">${statusLabel}</span>
                 <span class="ui-tag">${escapeHtml(scope)}</span>
                 <span class="ui-tag ${portOpen ? 'is-ok' : 'is-warn'}">port 9000 ${portOpen ? 'open' : 'closed'}</span>
                 <span class="ui-tag ${bootTone}">boot: ${escapeHtml(data.enabled_state || 'unknown')}</span>
@@ -273,10 +283,10 @@ function _ethosPanel() {
             ${data.user_service_file_exists ? '<p class="ui-muted">Unit file: ~/.config/systemd/user/ethos-nas.service</p>' : ''}
             <div class="ui-row">
                 ${running
-                    ? `<button class="ui-btn small" data-ethos-action="restart" data-testid="ethos-action-restart">${uiIcon('refresh', ICON_SIZES.sm)} Restart</button>
-                       <button class="ui-btn small danger" data-ethos-action="stop" data-testid="ethos-action-stop">${uiIcon('stop', ICON_SIZES.sm)} Stop</button>`
-                    : `<button class="ui-btn small primary" data-ethos-action="start" data-testid="ethos-action-start">${uiIcon('play', ICON_SIZES.sm)} Start</button>`}
-                <button class="ui-btn small" data-ethos-action="toggle-enable" data-testid="ethos-action-toggle-enable">
+                    ? `<button class="ui-btn small"${disabledAttr} data-ethos-action="restart" data-testid="ethos-action-restart">${uiIcon('refresh', ICON_SIZES.sm)} Restart</button>
+                       <button class="ui-btn small danger"${disabledAttr} data-ethos-action="stop" data-testid="ethos-action-stop">${uiIcon('stop', ICON_SIZES.sm)} Stop</button>`
+                    : `<button class="ui-btn small primary"${disabledAttr} data-ethos-action="start" data-testid="ethos-action-start">${uiIcon('play', ICON_SIZES.sm)} Start</button>`}
+                <button class="ui-btn small"${disabledAttr} data-ethos-action="toggle-enable" data-testid="ethos-action-toggle-enable">
                     ${data.enabled_state === 'enabled' ? 'Disable boot start' : 'Enable boot start'}
                 </button>
             </div>
@@ -449,14 +459,20 @@ async function ethosAction(action) {
         `${action.charAt(0).toUpperCase()}${action.slice(1)} the EthOS NAS service?`,
         { danger: action === 'stop' });
     if (!ok) return;
+    const key = 'ethos:ethos-nas';
+    state.inFlight.add(key);
+    _render();
     try {
         await apiRequest('/api/ethos-nas-service/action', { method: 'POST', body: { action } });
         notify({ kind: 'success', message: `EthOS NAS service ${action} — success` });
     } catch (err) {
         logError(`Services: EthOS service ${action} failed`, err?.detail || err?.message);
         notify({ kind: 'error', message: err?.detail || err?.message || `Failed to ${action}` });
+    } finally {
+        state.inFlight.delete(key);
+        await _loadEthos();
+        _render();
     }
-    await _loadEthos();
 }
 
 async function _action(kind, name, action) {
@@ -468,6 +484,9 @@ async function _action(kind, name, action) {
     const ok = await showConfirm('Service Manager', `${labels[action] || action} ${target}?`);
     if (!ok) return;
 
+    const key = `${kind}:${name}`;
+    state.inFlight.add(key);
+    _render();
     try {
         const url = kind === 'docker'
             ? `/api/containers/${encodeURIComponent(name)}/action`
@@ -478,5 +497,8 @@ async function _action(kind, name, action) {
     } catch (err) {
         logError(`Services: ${action} ${name} failed`, err?.detail || err?.message);
         notify({ kind: 'error', message: err?.detail || err?.message || `Failed to ${action} ${name}` });
+    } finally {
+        state.inFlight.delete(key);
+        _render();
     }
 }
