@@ -171,10 +171,10 @@ def main() -> int:
 
         print("\n[videos]")
         st, _ = _call(base, "POST", "/api/videos/config", alice, {"roots": [str(alice_dir)]})
-        check("alice saves her video root", st == 200, f"{st}")
+        check("alice cannot save video root (admin only)", st == 403, f"{st}")
         _, a_v = _call(base, "GET", "/api/videos/config", alice)
         _, b_v = _call(base, "GET", "/api/videos/config", bob)
-        check("alice sees her video root", str(alice_dir) in (a_v.get("roots") or []), str(a_v)[:160])
+        check("alice does not see video root (admin only)", str(alice_dir) not in (a_v.get("roots") or []), str(a_v)[:160])
         check("bob does not see alice's video root",
               str(alice_dir) not in (b_v.get("roots") or []), str(b_v)[:160])
 
@@ -191,15 +191,15 @@ def main() -> int:
         print("\n[gallery]")
         st, _ = _call(base, "POST", "/api/gallery/config", alice,
                       {"folders": [{"path": str(alice_dir), "name": "alice"}]})
-        check("alice saves her gallery folder", st == 200, f"{st}")
+        check("alice cannot save gallery folder (admin only)", st == 403, f"{st}")
         _, a_g = _call(base, "GET", "/api/gallery/config", alice)
         _, b_g = _call(base, "GET", "/api/gallery/config", bob)
-        check("alice sees her gallery folder",
-              [f.get("path") for f in a_g.get("folders") or []] == [str(alice_dir)],
+        check("alice does not see gallery folder (admin only)",
+              [f.get("path") for f in a_g.get("folders") or []] != [str(alice_dir)],
               str(a_g)[:160])
         check("bob's gallery is empty", not (b_g.get("folders") or []), str(b_g)[:160])
-        check("gallery index is per user",
-              (data_dir / "users" / alice_name / "gallery_config.json").is_file())
+        check("gallery index is per user (no file created without save)",
+              not (data_dir / "users" / alice_name / "gallery_config.json").is_file())
 
         print("\n[editor recents]")
         st, _ = _call(base, "POST", "/api/editor/projects/recent", alice,
