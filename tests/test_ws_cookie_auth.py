@@ -59,6 +59,7 @@ def _token(role: str, username: str = "ws-test") -> str:
 
 def _wait_ready(base: str, proc: subprocess.Popen, timeout: float = 30.0) -> bool:
     import urllib.request, urllib.error
+
     deadline = time.time() + timeout
     while time.time() < deadline:
         if proc.poll() is not None:
@@ -180,7 +181,7 @@ def main() -> int:
         shutil.rmtree(tmp, ignore_errors=True)
 
     failed = [r for r in _results if not r[1]]
-    print(f"\n{len(_results)-len(failed)}/{len(_results)} checks passed")
+    print(f"\n{len(_results) - len(failed)}/{len(_results)} checks passed")
     return 1 if failed else 0
 
 
