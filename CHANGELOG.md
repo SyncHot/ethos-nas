@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.42] - 2027-01-02
+
+### Added
+
+- i18n foundations: English/Polish locale runtime with fallback, pluralization and offline caching; language selector in Settings → Language; translated login, first-run wizard, desktop shell, app drawer, command palette, Settings and Package Center metadata.
+- Native package windows now receive localized catalogs through `ctx.t`, `ctx.tp`, `ctx.locale` and `ctx.locales`; package manifests can carry `i18n.metadata` and `i18n.catalogs`.
+- CI guard `scripts/check_i18n.py` and package i18n contract guard keep en/pl catalogs in sync and block new hardcoded UI strings.
+
+### Changed
+
+- `scripts/ethos-pack` and the package schema validate `i18n` metadata/catalog declarations and include them in the signed catalog index.
+
 ## [2.113.41] - 2027-01-02
 
 ### Changed
