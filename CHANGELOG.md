@@ -11,6 +11,18 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.48] - 2027-01-02
+
+### Changed
+
+- chore(#1155): commit leftover ticket changes
+- fix(tests): skip ws cookie auth test on ETHOS_TEST_BASE (#1155)
+- fix(tests): return 77 on skipped websocket auth test (#1155)
+- chore(#1155): commit leftover ticket changes
+- test(ws): add regression test for cookie auth fallback
+- fix(ws): use AUTH_COOKIE for surveillance WS cookie fallback
+- fix(ws): use AUTH_COOKIE for notifications WS cookie fallback
+
 ## [2.113.47] - 2027-01-02
 
 ### Changed
