@@ -214,8 +214,12 @@ async def upload_wallpaper(request: Request, file: UploadFile = File(...)) -> di
         _save_store(data)
 
     logger.info("Uploaded custom wallpaper for %s (%d bytes)", username, total)
-    return {"status": "ok", "username": username, "wallpaper": CUSTOM_ID,
-            "custom_url": "/api/appearance/wallpaper/image"}
+    return {
+        "status": "ok",
+        "username": username,
+        "wallpaper": CUSTOM_ID,
+        "custom_url": "/api/appearance/wallpaper/image",
+    }
 
 
 @router.get("/wallpaper/image")
@@ -229,5 +233,7 @@ async def get_wallpaper_image(request: Request) -> FileResponse:
     p = _custom_path(username, rec.get("custom_file"))
     if p is None:
         raise HTTPException(404, "No custom wallpaper image for this user")
-    media = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}.get(p.suffix.lstrip("."), "application/octet-stream")
+    media = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}.get(
+        p.suffix.lstrip("."), "application/octet-stream"
+    )
     return FileResponse(str(p), media_type=media)

@@ -179,7 +179,7 @@ def main() -> int:
                 r = requests.post(
                     f"{BASE}/api/appearance/wallpaper/upload",
                     headers=H,
-                    files={"file": (os.path.basename(tmp.name), f, "image/png")}
+                    files={"file": (os.path.basename(tmp.name), f, "image/png")},
                 )
             check("POST upload >8MB → 413", r.status_code == 413, f"HTTP {r.status_code}")
         finally:
