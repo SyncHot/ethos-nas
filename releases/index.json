@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T00:18:40+00:00",
+  "generated_at": "2027-01-02T00:38:21+00:00",
   "latest": {
-    "version": "2.113.19",
-    "git_sha": "8b5c3ec0",
-    "git_sha_full": "8b5c3ec0dc88496aedfd62610d920971b374ceb0",
-    "build": 2139,
-    "released_at": "2027-01-02T00:18:40+00:00",
-    "notes": "v2.113.19: chore(#1133): commit leftover ticket changes; fix(security): remove duplicate /security/advisor prefix (#1133)",
-    "artifact": "dist/v2.113.19.tar.gz",
-    "sha256": "e7e9168cc58eda1c851757555d06373675a0eabd3a6876ea25d8baa20e697f70",
-    "artifact_size": 14884806
+    "version": "2.113.20",
+    "git_sha": "1372cb41",
+    "git_sha_full": "1372cb41d4f6b70f085e7f440e46ab5db9b315ea",
+    "build": 2144,
+    "released_at": "2027-01-02T00:38:21+00:00",
+    "notes": "v2.113.20: chore(#1134): commit leftover ticket changes; test(user_isolation): update expectations for admin-only gallery/video config (#1134); fix(auth): require admin for gallery/video config endpoints (#1134)",
+    "artifact": "dist/v2.113.20.tar.gz",
+    "sha256": "15916e56698d511aa7b66b2f1a24a43b5febd9949ad7bb659528caec9b66eb0c",
+    "artifact_size": 14884853
   },
   "releases": [
+    {
+      "version": "2.113.20",
+      "git_sha": "1372cb41",
+      "git_sha_full": "1372cb41d4f6b70f085e7f440e46ab5db9b315ea",
+      "build": 2144,
+      "released_at": "2027-01-02T00:38:21+00:00",
+      "notes": "v2.113.20: chore(#1134): commit leftover ticket changes; test(user_isolation): update expectations for admin-only gallery/video config (#1134); fix(auth): require admin for gallery/video config endpoints (#1134)",
+      "artifact": "dist/v2.113.20.tar.gz",
+      "sha256": "15916e56698d511aa7b66b2f1a24a43b5febd9949ad7bb659528caec9b66eb0c",
+      "artifact_size": 14884853
+    },
     {
       "version": "2.113.19",
       "git_sha": "8b5c3ec0",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.109.0.tar.gz",
       "sha256": "6482a2b16c9067f9b0f53d53e7a537b2fddd51f88abee06ec3c17f7b54d9ec61",
       "artifact_size": 14859085
-    },
-    {
-      "version": "2.108.6",
-      "git_sha": "f21f8363",
-      "git_sha_full": "f21f836310ae1afc2ae4909091b1feb4be907d49",
-      "build": 2027,
-      "released_at": "2027-01-01T13:02:37+00:00",
-      "notes": "v2.108.6: chore(#948): commit leftover ticket changes; fix(network): improve shell injection test with monkeypatch (#948); chore(#948): commit leftover ticket changes",
-      "artifact": "dist/v2.108.6.tar.gz",
-      "sha256": "657fc5a3ab94d78915d546f41de8074e080286a9698a815fe07b2514ea70afae",
-      "artifact_size": 14853731
     }
   ]
 }
