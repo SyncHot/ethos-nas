@@ -113,7 +113,7 @@ def main() -> int:
             import websockets
         except ImportError:
             print("  [SKIP] websockets not installed")
-            return 0
+            return 77
 
         async def run_checks():
             # Accept with ethos_token cookie
