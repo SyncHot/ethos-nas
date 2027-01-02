@@ -87,8 +87,8 @@ export async function renderShareLinksPage(body) {
                     <input id="slNewMaxDl" class="ui-input" data-testid="sl-new-maxdl" type="number" min="1" placeholder="∞">
                 </div>
                 <div class="ui-field">
-                    <label for="slNewPassword">Password (optional)</label>
-                    <input id="slNewPassword" class="ui-input" data-testid="sl-new-password" type="password" autocomplete="new-password" placeholder="none">
+                    <label for="slNewPassword">Password (optional, min 8 chars)</label>
+                    <input id="slNewPassword" class="ui-input" data-testid="sl-new-password" type="password" autocomplete="new-password" placeholder="none" minlength="8">
                 </div>
             </div>
             <div class="ui-form-actions">

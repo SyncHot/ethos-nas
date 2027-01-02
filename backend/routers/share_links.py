@@ -64,6 +64,11 @@ THUMB_SIZE = 640
 _THUMB_CACHE: "OrderedDict[tuple, bytes]" = OrderedDict()
 _THUMB_MAX_ENTRIES = 300
 
+# Rate limiting for public share-link password verification (per link+IP)
+_VERIFY_MAX_ATTEMPTS = 5
+_VERIFY_WINDOW_SECONDS = 900  # 15 min sliding window
+_verify_failures: dict[tuple[str, str], dict] = {}
+
 
 class ShareLinkCreate(BaseModel):
     path: str | None = Field(None, description="Absolute filesystem path of the file or folder to share")
@@ -84,13 +89,14 @@ class ShareLinkCreate(BaseModel):
     max_total_bytes: int | None = Field(None, gt=0, description="Optional total upload quota in bytes for upload links")
     password: str | None = Field(
         None,
+        min_length=8,
         max_length=128,
         description="Optional password — stored as a salted PBKDF2 hash, verified timing-safe (#508)",
     )
 
 
 class ShareLinkVerify(BaseModel):
-    password: str = Field(..., max_length=128)
+    password: str = Field(..., min_length=8, max_length=128)
 
 
 def _public_url(request: Request, token: str) -> str:
@@ -371,7 +377,7 @@ document.getElementById('f').addEventListener('submit', async (e) => {{
 
 
 @router.post("/public/{token}/verify")
-async def public_link_verify(token: str, body: ShareLinkVerify, response: Response) -> dict:
+async def public_link_verify(token: str, body: ShareLinkVerify, response: Response, request: Request) -> dict:
     """Check a protected link's password and open a 24 h (max) cookie session.
 
     Timing-safe verification lives in the service (hmac.compare_digest on the
@@ -380,9 +386,32 @@ async def public_link_verify(token: str, body: ShareLinkVerify, response: Respon
     link = _resolve_link(token)
     if not link.get("pw"):
         return {"ok": True, "protected": False}
+    link_id = str(link.get("id"))
+    client_ip = request.client.host if request.client else "unknown"
+    # Rate limit check
+    key = (link_id, client_ip)
+    now = time.time()
+    entry = _verify_failures.get(key)
+    if entry:
+        # Cleanup old window
+        if now - entry["first"] > _VERIFY_WINDOW_SECONDS:
+            # Reset window
+            _verify_failures[key] = {"count": 0, "first": now}
+            entry = _verify_failures[key]
+        if entry["count"] >= _VERIFY_MAX_ATTEMPTS:
+            logger.warning("Share link %s: rate limit exceeded for IP %s", link_id[:8], client_ip)
+            raise HTTPException(status_code=429, detail="Too many password attempts")
+    else:
+        _verify_failures[key] = {"count": 0, "first": now}
+        entry = _verify_failures[key]
+    # Verify password
     if not svc.verify_password(link, body.password):
-        logger.warning("Share link %s: failed password attempt", str(link.get("id"))[:8])
+        entry["count"] += 1
+        logger.warning("Share link %s: failed password attempt from IP %s", link_id[:8], client_ip)
         raise HTTPException(status_code=403, detail="Incorrect password for this share link")
+    # Success: reset counter
+    if key in _verify_failures:
+        del _verify_failures[key]
 
     link_id = str(link.get("id"))
     exp = int(time.time()) + _COOKIE_MAX_AGE

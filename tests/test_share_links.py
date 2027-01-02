@@ -367,6 +367,11 @@ def part_c_password(token) -> int:
         created_ids.append(str(link.get("id")))
         tok = str(link.get("token"))
 
+        # Password min length enforcement
+        code, data = api("POST", "/api/share-links", token, {"path": probe, "password": "short"})
+        if not check("create with short password → 422", code == 422, f"HTTP {code} {data}"):
+            failures += 1
+
         blob = json.dumps(link)
         if not check(
             "create response: protected flag, no verifier/plaintext leak",
@@ -389,6 +394,20 @@ def part_c_password(token) -> int:
 
         code, data = api("POST", f"/api/share-links/public/{tok}/verify", None, {"password": "wrong-pass"})
         if not check("verify wrong password → 403", code == 403, f"HTTP {code} {data}"):
+            failures += 1
+
+        # Password min length enforcement on verify
+        code, data = api("POST", f"/api/share-links/public/{tok}/verify", None, {"password": "short"})
+        if not check("verify with short password → 422", code == 422, f"HTTP {code} {data}"):
+            failures += 1
+
+        # Rate limit: after several failed attempts, verify returns 429
+        for i in range(4):
+            code, data = api("POST", f"/api/share-links/public/{tok}/verify", None, {"password": "wrong-pass"})
+            if not check(f"verify wrong password #{i+2} → 403", code == 403, f"HTTP {code} {data}"):
+                failures += 1
+        code, data = api("POST", f"/api/share-links/public/{tok}/verify", None, {"password": "wrong-pass"})
+        if not check("verify rate limited → 429", code == 429, f"HTTP {code} {data}"):
             failures += 1
 
         req = _ur.Request(
