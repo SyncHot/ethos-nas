@@ -39,6 +39,7 @@ def _status_frames(user: dict) -> list[dict]:
 @router.websocket("/ws/surveillance")
 async def websocket_surveillance(websocket: WebSocket) -> None:
     from backend.routers.auth import _verify_token, AUTH_COOKIE
+
     token = websocket.query_params.get("token") or websocket.cookies.get(AUTH_COOKIE) or ""
 
     payload = _verify_token(token)
@@ -46,8 +47,7 @@ async def websocket_surveillance(websocket: WebSocket) -> None:
         await websocket.close(code=4001, reason="Authentication required")
         return
 
-    user = {"username": str(payload.get("username") or ""),
-            "role": str(payload.get("role") or "user")}
+    user = {"username": str(payload.get("username") or ""), "role": str(payload.get("role") or "user")}
     await websocket.accept()
     logger.info("Cameras WS client connected (%s)", user["username"] or "?")
     last_status = ""
@@ -66,8 +66,7 @@ async def websocket_surveillance(websocket: WebSocket) -> None:
                     is_first = last_event_id is None
                     last_event_id = newest.get("id")
                     if not is_first:
-                        await websocket.send_text(json.dumps(
-                            {"type": "event", "event": newest}, ensure_ascii=False))
+                        await websocket.send_text(json.dumps({"type": "event", "event": newest}, ensure_ascii=False))
             # A short receive timeout doubles as the send tick and as the
             # disconnect detector (the client sends {"type":"ping"}).
             try:

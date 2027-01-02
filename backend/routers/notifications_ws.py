@@ -43,8 +43,7 @@ class _NotificationsHub:
 
     def disconnect(self, websocket: WebSocket) -> None:
         if self._connections.pop(websocket, None) is not None:
-            logger.info("Notifications WS client disconnected (remaining: %d)",
-                        len(self._connections))
+            logger.info("Notifications WS client disconnected (remaining: %d)", len(self._connections))
 
     def _frame_for(self, payload: dict, username: str) -> dict | None:
         """Return the payload personalised for `username`, or None to skip it."""
@@ -84,6 +83,7 @@ _hub = _NotificationsHub()
 async def websocket_notifications(websocket: WebSocket) -> None:
     """Stream notification changes to the bell + sheet."""
     from backend.routers.auth import _verify_token, AUTH_COOKIE
+
     token = websocket.query_params.get("token") or websocket.cookies.get(AUTH_COOKIE) or ""
 
     payload = _verify_token(token)
@@ -98,10 +98,14 @@ async def websocket_notifications(websocket: WebSocket) -> None:
         # Initial snapshot so a freshly opened tab shows the right badge even if
         # it connected between two broadcasts.
         try:
-            await websocket.send_text(_json.dumps({
-                "type": "sync",
-                "unread": notifications_service.unread_count(username),
-            }))
+            await websocket.send_text(
+                _json.dumps(
+                    {
+                        "type": "sync",
+                        "unread": notifications_service.unread_count(username),
+                    }
+                )
+            )
         except Exception:
             logger.debug("Could not send notification sync frame", exc_info=True)
 
@@ -122,6 +126,7 @@ async def websocket_notifications(websocket: WebSocket) -> None:
 
 # ── Service → WebSocket bridge (registered from main.py lifespan) ────────────
 
+
 def setup_broadcaster() -> None:
     """Subscribe the hub to notifications_service changes.
 
@@ -133,9 +138,7 @@ def setup_broadcaster() -> None:
     loop = asyncio.get_running_loop()
 
     def _on_change(payload: dict) -> None:
-        task_registry.spawn_on_loop(
-            loop, lambda: _hub.broadcast(payload), name="notification-broadcast"
-        )
+        task_registry.spawn_on_loop(loop, lambda: _hub.broadcast(payload), name="notification-broadcast")
 
     notifications_service.register_listener(_on_change)
     logger.info("Notification Center broadcaster registered")
