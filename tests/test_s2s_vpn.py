@@ -151,6 +151,7 @@ def test_api_pair_lifecycle():
 
     # Non-admin must get 403 on all endpoints
     from backend.services import users_store
+
     users_store.save([{"id": "2", "username": "user", "password_hash": "x", "role": "user", "status": "active"}])
     user_token = _create_token("2", "user", "user")
     user_headers = {"Authorization": f"Bearer {user_token}"}

@@ -66,11 +66,13 @@ def api_qr_pair(pair_id: str):
     if not pair:
         raise HTTPException(status_code=404, detail="Pair not found")
     from backend.services.s2s_vpn_service import generate_qr_payload
+
     payload = generate_qr_payload(pair)
     # Generate QR locally to avoid leaking data to external service
     import io
     import qrcode
     import qrcode.image.svg
+
     image = qrcode.make(payload, image_factory=qrcode.image.svg.SvgPathImage, box_size=6, border=2)
     buf = io.BytesIO()
     image.save(buf)
