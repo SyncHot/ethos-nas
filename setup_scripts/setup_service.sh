@@ -409,7 +409,7 @@ cat >"${WRAPPER_TMP}" <<'EOF'
 #   sudo /usr/local/bin/ethos-usb-partition <device> -- <command...>
 #
 # Validates that <device> is a real USB-transport storage unit, then execs
-# the command as root. Nothing else is reachable through this helper.
+# the command as root after whitelist validation.
 set -euo pipefail
 
 if [ "$(id -u)" != "0" ]; then
@@ -443,6 +443,75 @@ tran="$(lsblk -no TRAN "$check_dev" 2>/dev/null | head -n1 || true)"
 if [ "$tran" != "usb" ]; then
     echo "ethos-usb-partition: $dev is not a USB device (transport: ${tran:-unknown})" >&2
     exit 1
+fi
+
+# Whitelist of allowed commands
+allowed_cmds=(
+    parted
+    mkfs.ext4
+    mkfs.xfs
+    mkfs.btrfs
+    mkfs.vfat
+    mkfs.exfat
+    mkntfs
+    wipefs
+    e2label
+    xfs_admin
+    btrfs
+    fatlabel
+    exfatlabel
+    ntfslabel
+    mkdir
+    chown
+    chmod
+    rmdir
+    umount
+    systemctl
+)
+
+cmd_name="${1}"
+# Validate command is whitelisted
+valid=0
+for c in "${allowed_cmds[@]}"; do
+    if [ "$c" = "$cmd_name" ]; then
+        valid=1
+        break
+    fi
+done
+if [ "$valid" -ne 1 ]; then
+    echo "ethos-usb-partition: command not allowed: $cmd_name" >&2
+    exit 1
+fi
+
+# Validate device paths in arguments
+# Allow /dev/* only if it matches the validated device or its children
+disk_base="${check_dev#/dev/}"
+for arg in "$@"; do
+    if [[ "$arg" == /dev/* ]]; then
+        # Check if arg is the device itself or a child partition
+        if [[ "$arg" != "$dev" && ! "$arg" =~ ^/dev/${disk_base}[0-9]*$ && ! "$arg" =~ ^/dev/${disk_base}p[0-9]+$ ]]; then
+            echo "ethos-usb-partition: device argument $arg not allowed for $dev" >&2
+            exit 1
+        fi
+    fi
+done
+
+# For mountpoint commands, restrict to /mnt
+if [[ "$cmd_name" == mkdir || "$cmd_name" == chown || "$cmd_name" == chmod || "$cmd_name" == rmdir || "$cmd_name" == umount ]]; then
+    for arg in "$@"; do
+        if [[ "$arg" != /mnt/* && "$arg" != "$dev" && ! "$arg" =~ ^/dev/ ]]; then
+            # Allow non-path args like -p, -f etc.
+            if [[ "$arg" == -* ]]; then
+                continue
+            fi
+            # If arg is not a path under /mnt or /dev, allow? Actually mkdir args are paths.
+            # We'll just ensure path args start with /mnt
+            if [[ "$arg" != -* && ! "$arg" =~ ^/mnt/ ]]; then
+                echo "ethos-usb-partition: path argument $arg not allowed for $cmd_name" >&2
+                exit 1
+            fi
+        fi
+    done
 fi
 
 exec "$@"
