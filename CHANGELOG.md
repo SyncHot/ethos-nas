@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.60] - 2027-01-02
+
+### Changed
+
+- chore(#985): commit leftover ticket changes
+- fix(services): add in-flight guard for service actions (#985)
+
 ## [2.113.59] - 2027-01-02
 
 ### Changed
