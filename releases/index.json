@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T08:41:41+00:00",
+  "generated_at": "2027-01-02T08:48:21+00:00",
   "latest": {
-    "version": "2.113.43",
-    "git_sha": "bd228f56",
-    "git_sha_full": "bd228f566961c971c7849f7e8e4e32025bae9765",
-    "build": 2251,
-    "released_at": "2027-01-02T08:41:41+00:00",
-    "notes": "Storage: USB auto-mount, safe eject and guard against root-filesystem writes",
-    "artifact": "dist/v2.113.43.tar.gz",
-    "sha256": "31ef8f1a9c5c274a60dacdbb01a467cf2767e6361f2ed63af0c61480ec6fe7e1",
-    "artifact_size": 14951947
+    "version": "2.113.44",
+    "git_sha": "0cebac2e",
+    "git_sha_full": "0cebac2e7d995356facefff1a7382ad7e28ff70b",
+    "build": 2255,
+    "released_at": "2027-01-02T08:48:21+00:00",
+    "notes": "v2.113.44: chore(#1156): commit leftover ticket changes; fix(issue-1156): zip-slip protection and source_path scope sanitization for gallery import",
+    "artifact": "dist/v2.113.44.tar.gz",
+    "sha256": "f1948bec7425db56a17456940ab0db94187a194446d4599143d701a38764329d",
+    "artifact_size": 14953261
   },
   "releases": [
+    {
+      "version": "2.113.44",
+      "git_sha": "0cebac2e",
+      "git_sha_full": "0cebac2e7d995356facefff1a7382ad7e28ff70b",
+      "build": 2255,
+      "released_at": "2027-01-02T08:48:21+00:00",
+      "notes": "v2.113.44: chore(#1156): commit leftover ticket changes; fix(issue-1156): zip-slip protection and source_path scope sanitization for gallery import",
+      "artifact": "dist/v2.113.44.tar.gz",
+      "sha256": "f1948bec7425db56a17456940ab0db94187a194446d4599143d701a38764329d",
+      "artifact_size": 14953261
+    },
     {
       "version": "2.113.43",
       "git_sha": "bd228f56",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.19.tar.gz",
       "sha256": "e7e9168cc58eda1c851757555d06373675a0eabd3a6876ea25d8baa20e697f70",
       "artifact_size": 14884806
-    },
-    {
-      "version": "2.113.18",
-      "git_sha": "30e610e7",
-      "git_sha_full": "30e610e7b0e37bfe838d1508eba750d4b9b148a2",
-      "build": 2135,
-      "released_at": "2027-01-02T00:05:09+00:00",
-      "notes": "v2.113.18: chore(#1132): commit leftover ticket changes; fix(certificates): remove duplicate /api/certificates prefix (#1132)",
-      "artifact": "dist/v2.113.18.tar.gz",
-      "sha256": "b11ea06fbc6c8e7991ae41ff1347be59d5b0055a46be20b4d33f755c9d5dd104",
-      "artifact_size": 14883969
     }
   ]
 }
