@@ -12,11 +12,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(tempfile.mkdtemp(prefix="ethos-test-health-report-"))
 
-os.environ.update({
-    "ETHOS_DATA_DIR": str(DATA),
-    "ETHOS_JWT_SECRET": "health-report-test-secret",
-    "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
-})
+os.environ.update(
+    {
+        "ETHOS_DATA_DIR": str(DATA),
+        "ETHOS_JWT_SECRET": "health-report-test-secret",
+        "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
+    }
+)
 sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient
@@ -25,13 +27,16 @@ from backend.main import app
 
 client = TestClient(app)
 
+
 def hdrs(username: str, role: str = "user") -> dict:
     token = _create_token("1", username, role)
     return {"Authorization": "Bearer " + token}
 
+
 def check(name, ok, detail=""):
     print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail and not ok else ""))
     return bool(ok)
+
 
 def test_user_forbidden():
     print("\n[User must get 403 on all health/report endpoints]")
@@ -63,6 +68,7 @@ def test_user_forbidden():
         failures += 1
     return failures
 
+
 def test_admin_allowed():
     print("\n[Admin must be allowed]")
     failures = 0
@@ -81,6 +87,7 @@ def test_admin_allowed():
             print(f"  [FAIL] Admin generate got 403")
             failures += 1
     return failures
+
 
 if __name__ == "__main__":
     f1 = test_user_forbidden()
