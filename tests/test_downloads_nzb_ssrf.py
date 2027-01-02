@@ -24,25 +24,33 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SECRET = "downloads-test-secret"
 
+
 def _free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
+
 def _b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
+
 def _token(role: str) -> str:
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({
-        "sub": "1",
-        "username": f"dl-{role}",
-        "role": role,
-        "exp": int(time.time()) + 3600,
-        "iat": int(time.time()),
-    }).encode())
+    payload = _b64(
+        json.dumps(
+            {
+                "sub": "1",
+                "username": f"dl-{role}",
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
+
 
 def _call(base, method, path, token=None, params=None):
     query = urllib.parse.urlencode(params) if params else ""
@@ -62,6 +70,7 @@ def _call(base, method, path, token=None, params=None):
             parsed = raw
         return exc.code, parsed
 
+
 def _wait_ready(base, proc, timeout=25.0):
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -75,6 +84,7 @@ def _wait_ready(base, proc, timeout=25.0):
             return True
         time.sleep(0.3)
     return False
+
 
 def main():
     port = _free_port()
@@ -102,44 +112,52 @@ def main():
             return 1
         user = _token("user")
         # 1. Private loopback IP must be rejected with 403 before fetch
-        status, body = _call(base, "POST", "/api/downloads/nzb/queue", user, {
-            "nzb_url": "http://127.0.0.1:9000/api/system/status",
-            "category": "",
-            "folder": ""
-        })
+        status, body = _call(
+            base,
+            "POST",
+            "/api/downloads/nzb/queue",
+            user,
+            {"nzb_url": "http://127.0.0.1:9000/api/system/status", "category": "", "folder": ""},
+        )
         if status != 403:
             print(f"FAIL: private IP not rejected (got {status}, body={body})")
             return 1
         print("PASS: private loopback IP rejected with 403")
 
         # 2. Private RFC1918 IP must be rejected
-        status, body = _call(base, "POST", "/api/downloads/nzb/queue", user, {
-            "nzb_url": "http://192.168.0.1/nzb",
-            "category": "",
-            "folder": ""
-        })
+        status, body = _call(
+            base,
+            "POST",
+            "/api/downloads/nzb/queue",
+            user,
+            {"nzb_url": "http://192.168.0.1/nzb", "category": "", "folder": ""},
+        )
         if status != 403:
             print(f"FAIL: private RFC1918 IP not rejected (got {status}, body={body})")
             return 1
         print("PASS: private RFC1918 IP rejected with 403")
 
         # 3. file:// scheme must be rejected with 400
-        status, body = _call(base, "POST", "/api/downloads/nzb/queue", user, {
-            "nzb_url": "file:///etc/passwd",
-            "category": "",
-            "folder": ""
-        })
+        status, body = _call(
+            base,
+            "POST",
+            "/api/downloads/nzb/queue",
+            user,
+            {"nzb_url": "file:///etc/passwd", "category": "", "folder": ""},
+        )
         if status != 400:
             print(f"FAIL: file:// not rejected (got {status}, body={body})")
             return 1
         print("PASS: file:// scheme rejected with 400")
 
         # 4. Non-http scheme rejected
-        status, body = _call(base, "POST", "/api/downloads/nzb/queue", user, {
-            "nzb_url": "ftp://example.com/nzb",
-            "category": "",
-            "folder": ""
-        })
+        status, body = _call(
+            base,
+            "POST",
+            "/api/downloads/nzb/queue",
+            user,
+            {"nzb_url": "ftp://example.com/nzb", "category": "", "folder": ""},
+        )
         if status not in (400, 403):
             print(f"FAIL: ftp scheme not rejected (got {status}, body={body})")
             return 1
@@ -150,6 +168,7 @@ def main():
     finally:
         proc.terminate()
         proc.wait(timeout=5)
+
 
 if __name__ == "__main__":
     sys.exit(main())
