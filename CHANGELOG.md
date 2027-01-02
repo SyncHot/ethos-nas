@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.28] - 2027-01-02
+
+### Changed
+
+- chore(#1143): commit leftover ticket changes
+- fix(share): add rate limit and min password length for public share links (#1143)
+
 ## [2.113.27] - 2027-01-02
 
 ### Changed
