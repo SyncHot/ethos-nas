@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T08:48:21+00:00",
+  "generated_at": "2027-01-02T08:53:43+00:00",
   "latest": {
-    "version": "2.113.44",
-    "git_sha": "0cebac2e",
-    "git_sha_full": "0cebac2e7d995356facefff1a7382ad7e28ff70b",
-    "build": 2255,
-    "released_at": "2027-01-02T08:48:21+00:00",
-    "notes": "v2.113.44: chore(#1156): commit leftover ticket changes; fix(issue-1156): zip-slip protection and source_path scope sanitization for gallery import",
-    "artifact": "dist/v2.113.44.tar.gz",
-    "sha256": "f1948bec7425db56a17456940ab0db94187a194446d4599143d701a38764329d",
-    "artifact_size": 14953261
+    "version": "2.113.45",
+    "git_sha": "759eee37",
+    "git_sha_full": "759eee377b90109afd3fae8e4b479ec261ea66ea",
+    "build": 2259,
+    "released_at": "2027-01-02T08:53:43+00:00",
+    "notes": "Fix core update provisioning rollback (v2.113.43/v2.113.44) and CI pyright heap",
+    "artifact": "dist/v2.113.45.tar.gz",
+    "sha256": "a2ea805258032f4b606a8e0727cd3bf2076b61e3a2293e934999a78d4ed82f72",
+    "artifact_size": 14955045
   },
   "releases": [
+    {
+      "version": "2.113.45",
+      "git_sha": "759eee37",
+      "git_sha_full": "759eee377b90109afd3fae8e4b479ec261ea66ea",
+      "build": 2259,
+      "released_at": "2027-01-02T08:53:43+00:00",
+      "notes": "Fix core update provisioning rollback (v2.113.43/v2.113.44) and CI pyright heap",
+      "artifact": "dist/v2.113.45.tar.gz",
+      "sha256": "a2ea805258032f4b606a8e0727cd3bf2076b61e3a2293e934999a78d4ed82f72",
+      "artifact_size": 14955045
+    },
     {
       "version": "2.113.44",
       "git_sha": "0cebac2e",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.20.tar.gz",
       "sha256": "15916e56698d511aa7b66b2f1a24a43b5febd9949ad7bb659528caec9b66eb0c",
       "artifact_size": 14884853
-    },
-    {
-      "version": "2.113.19",
-      "git_sha": "8b5c3ec0",
-      "git_sha_full": "8b5c3ec0dc88496aedfd62610d920971b374ceb0",
-      "build": 2139,
-      "released_at": "2027-01-02T00:18:40+00:00",
-      "notes": "v2.113.19: chore(#1133): commit leftover ticket changes; fix(security): remove duplicate /security/advisor prefix (#1133)",
-      "artifact": "dist/v2.113.19.tar.gz",
-      "sha256": "e7e9168cc58eda1c851757555d06373675a0eabd3a6876ea25d8baa20e697f70",
-      "artifact_size": 14884806
     }
   ]
 }
