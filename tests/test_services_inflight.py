@@ -18,6 +18,7 @@ PASS = os.environ.get("ETHOS_TEST_PASSWORD", "")
 if not PASS:
     sys.exit("ETHOS_TEST_PASSWORD is not set")
 
+
 def main() -> int:
     failures = []
 
@@ -57,39 +58,52 @@ def main() -> int:
         page.locator('[data-testid="window-services"]').wait_for(state="visible", timeout=10_000)
 
         # Wait for table rows
-        wait_for_js(page, "() => document.querySelectorAll('[data-testid=services-table] tbody tr').length > 0", timeout=20_000)
+        wait_for_js(
+            page, "() => document.querySelectorAll('[data-testid=services-table] tbody tr').length > 0", timeout=20_000
+        )
 
         # Intercept service action requests to delay them
         def handle_route(route):
             # Delay response by 2 seconds to allow UI check
-            route.fulfill(
-                status=200,
-                content_type="application/json",
-                body='{"ok": true}'
-            )
+            route.fulfill(status=200, content_type="application/json", body='{"ok": true}')
+
         # We'll use a flag to delay only once
         delayed = {"done": False}
+
         def route_handler(route):
-            if "/api/containers/" in route.request.url and route.request.method == "POST" and "/action" in route.request.url:
+            if (
+                "/api/containers/" in route.request.url
+                and route.request.method == "POST"
+                and "/action" in route.request.url
+            ):
                 if not delayed["done"]:
                     delayed["done"] = True
                     # Wait 2 seconds before responding
                     import threading
+
                     def respond():
                         time.sleep(2)
                         route.fulfill(status=200, content_type="application/json", body='{"ok": true}')
+
                     threading.Thread(target=respond, daemon=True).start()
                     return
-            if "/api/systemd/" in route.request.url and route.request.method == "POST" and "/action" in route.request.url:
+            if (
+                "/api/systemd/" in route.request.url
+                and route.request.method == "POST"
+                and "/action" in route.request.url
+            ):
                 if not delayed["done"]:
                     delayed["done"] = True
                     import threading
+
                     def respond():
                         time.sleep(2)
                         route.fulfill(status=200, content_type="application/json", body='{"ok": true}')
+
                     threading.Thread(target=respond, daemon=True).start()
                     return
             route.continue_()
+
         page.route("**/api/**", route_handler)
 
         # Find first action button
@@ -155,6 +169,7 @@ def main() -> int:
         return 1
     print("\nRESULT: PASS (all checks)")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
