@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.29] - 2027-01-02
+
+### Changed
+
+- chore(#1145): commit leftover ticket changes
+- fix(auth): verify JWT before skipping rate limit (#1145)
+
 ## [2.113.28] - 2027-01-02
 
 ### Changed
