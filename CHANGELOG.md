@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.23] - 2027-01-02
+
+### Changed
+
+- chore(#1136): commit leftover ticket changes
+- fix(issue-1136): remove unused import
+- fix(issue-1136): use registry role for auth checks
+
 ## [2.113.22] - 2027-01-02
 
 ### Changed
