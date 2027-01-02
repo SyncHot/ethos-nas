@@ -37,15 +37,25 @@ import re
 import time
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Request  # pyright: ignore[reportMissingImports]
+from fastapi.responses import JSONResponse  # pyright: ignore[reportMissingImports]
+from pydantic import BaseModel  # pyright: ignore[reportMissingImports]
 
 from backend.config import settings
-from backend.routers.auth import _LoginRequest, login as auth_login
+from backend.routers.auth import _LoginRequest, login as auth_login, require_admin
 
 logger = logging.getLogger("ethos-nas.routers.setup")
 router = APIRouter()
+
+ALLOWED_WIZARD_STEPS = {"language", "network", "admin", "shares", "updates"}
+ALLOWED_STEP_KEYS = {
+    "language": {"lang"},
+    "network": {"hostname"},
+    "admin": {"username", "password", "code"},
+    "shares": {"name"},
+    "updates": {"mode"},
+}
+MAX_WIZARD_PAYLOAD_BYTES = 1024
 
 # Five failures per address per ten minutes; the code has ~57 bits of entropy,
 # so this is about keeping a LAN scanner from making noise, not about brute
@@ -219,7 +229,7 @@ async def setup_wizard_state() -> dict:
     store = json_store.get(settings.DATA_DIR / "setup-wizard.json", dict)
     return {"steps": store.load()}
 
-@router.post("/wizard-step")
+@router.post("/wizard-step", dependencies=[Depends(require_admin)])
 async def setup_wizard_step(req: dict) -> dict:
     """Persist wizard step data (language, network, admin, shares, updates)."""
     from backend.services import json_store
@@ -227,6 +237,22 @@ async def setup_wizard_step(req: dict) -> dict:
     payload = req.get("payload", {})
     if not step:
         raise HTTPException(status_code=400, detail="step required")
+    if step not in ALLOWED_WIZARD_STEPS:
+        raise HTTPException(status_code=400, detail="unknown step")
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="payload must be an object")
+    # Size limit
+    try:
+        payload_bytes = json.dumps(payload).encode("utf-8")
+    except Exception:
+        raise HTTPException(status_code=400, detail="payload not JSON serializable")
+    if len(payload_bytes) > MAX_WIZARD_PAYLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="payload too large")
+    # Key validation
+    allowed_keys = ALLOWED_STEP_KEYS.get(step, set())
+    unknown_keys = set(payload.keys()) - allowed_keys
+    if unknown_keys:
+        raise HTTPException(status_code=400, detail=f"unknown keys for step {step}: {', '.join(sorted(unknown_keys))}")
     store = json_store.get(settings.DATA_DIR / "setup-wizard.json", dict)
     data = store.load()
     data[step] = payload
