@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.47] - 2027-01-02
+
+### Changed
+
+- fix(ci): ignore non-HTTP env.get defaults in test-portability TP004
+
 ## [2.113.46] - 2027-01-02
 
 ### Changed
