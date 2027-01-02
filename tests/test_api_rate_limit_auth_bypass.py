@@ -73,9 +73,11 @@ print("Rate limiter must be bypassed by a valid JWT")
 reset_rate()
 from unittest.mock import patch
 
+
 def fake_verify(token):
     # Accept only the specific test token
     return {"username": "testuser", "role": "user", "sub": "1", "e": 0} if token == "valid-token" else None
+
 
 with patch("backend.routers.auth._verify_token", side_effect=fake_verify):
     c2 = client_for("10.0.0.2")
