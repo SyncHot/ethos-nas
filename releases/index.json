@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T13:13:57+00:00",
+  "generated_at": "2027-01-02T13:23:13+00:00",
   "latest": {
-    "version": "2.113.59",
-    "git_sha": "f2a320c0",
-    "git_sha_full": "f2a320c0ade23b93ef2e07ff9bd1d46940ec3370",
-    "build": 2319,
-    "released_at": "2027-01-02T13:13:57+00:00",
-    "notes": "v2.113.59: fix(overview): return 77 for test skip paths (#984); chore(#984): commit leftover ticket changes; fix(overview): use modal confirm and resetLayout for dashboard reset (#984)",
-    "artifact": "dist/v2.113.59.tar.gz",
-    "sha256": "63b4370da42c9d29739ccdea25c15aafdbc2baed88b090a86448e67d1eb5b567",
-    "artifact_size": 14972626
+    "version": "2.113.60",
+    "git_sha": "a4ac337e",
+    "git_sha_full": "a4ac337eab4bce9cb91c8248b64786b14a01fd1b",
+    "build": 2323,
+    "released_at": "2027-01-02T13:23:13+00:00",
+    "notes": "v2.113.60: chore(#985): commit leftover ticket changes; fix(services): add in-flight guard for service actions (#985)",
+    "artifact": "dist/v2.113.60.tar.gz",
+    "sha256": "050a97a18626b73baba33ec7e58fbf6dbf30e45d91a25f80d3871f0825cd1ecb",
+    "artifact_size": 14974196
   },
   "releases": [
+    {
+      "version": "2.113.60",
+      "git_sha": "a4ac337e",
+      "git_sha_full": "a4ac337eab4bce9cb91c8248b64786b14a01fd1b",
+      "build": 2323,
+      "released_at": "2027-01-02T13:23:13+00:00",
+      "notes": "v2.113.60: chore(#985): commit leftover ticket changes; fix(services): add in-flight guard for service actions (#985)",
+      "artifact": "dist/v2.113.60.tar.gz",
+      "sha256": "050a97a18626b73baba33ec7e58fbf6dbf30e45d91a25f80d3871f0825cd1ecb",
+      "artifact_size": 14974196
+    },
     {
       "version": "2.113.59",
       "git_sha": "f2a320c0",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.36.tar.gz",
       "sha256": "abd5b4080e3ad185dbd708b6869220f41b363f167616fa5f091e2ae92f861e77",
       "artifact_size": 14899560
-    },
-    {
-      "version": "2.113.35",
-      "git_sha": "b125fb9f",
-      "git_sha_full": "b125fb9f64cab777649d41c48735e9742bc5c8c0",
-      "build": 2214,
-      "released_at": "2027-01-02T04:57:05+00:00",
-      "notes": "v2.113.35: chore(#1149): commit leftover ticket changes; fix(issue-1149): add user-preferences i18n endpoint (#1149)",
-      "artifact": "dist/v2.113.35.tar.gz",
-      "sha256": "915cb4f5a5ab617badab24bfa2c5ac277e4a51f82468c022937c52c5f9e0be9a",
-      "artifact_size": 14899341
     }
   ]
 }
