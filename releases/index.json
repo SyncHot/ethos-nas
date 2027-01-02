@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T09:56:35+00:00",
+  "generated_at": "2027-01-02T10:10:27+00:00",
   "latest": {
-    "version": "2.113.49",
-    "git_sha": "5f9043b6",
-    "git_sha_full": "5f9043b6199d15358e87fb0fa6f7d46e83592a96",
-    "build": 2278,
-    "released_at": "2027-01-02T09:56:35+00:00",
-    "notes": "v2.113.49: fix(ws-auth): add static close code comment for surveillance_ws (#1158); fix(ws-auth): enforce account/session checks on WebSocket handlers (#1158)",
-    "artifact": "dist/v2.113.49.tar.gz",
-    "sha256": "359397dce0f1f4905519ee33efca9199c0585b59e7600fda0fe4272d37eb3abc",
-    "artifact_size": 14960740
+    "version": "2.113.50",
+    "git_sha": "893f4a3e",
+    "git_sha_full": "893f4a3eba117f98522b8692ddea22534c8c3342",
+    "build": 2281,
+    "released_at": "2027-01-02T10:10:27+00:00",
+    "notes": "v2.113.50: fix(auth): enforce WebAuthn verification and policy require (#1160)",
+    "artifact": "dist/v2.113.50.tar.gz",
+    "sha256": "a2b58de9685c025d54baaa42dfc1617e4184e21f02aa2ca4d3ac65de2587f1a8",
+    "artifact_size": 14962061
   },
   "releases": [
+    {
+      "version": "2.113.50",
+      "git_sha": "893f4a3e",
+      "git_sha_full": "893f4a3eba117f98522b8692ddea22534c8c3342",
+      "build": 2281,
+      "released_at": "2027-01-02T10:10:27+00:00",
+      "notes": "v2.113.50: fix(auth): enforce WebAuthn verification and policy require (#1160)",
+      "artifact": "dist/v2.113.50.tar.gz",
+      "sha256": "a2b58de9685c025d54baaa42dfc1617e4184e21f02aa2ca4d3ac65de2587f1a8",
+      "artifact_size": 14962061
+    },
     {
       "version": "2.113.49",
       "git_sha": "5f9043b6",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.26.tar.gz",
       "sha256": "d7feebb34a145d96242d92ecde2c1cdd4f6775bc68fb89cb0c394129ad09c5e3",
       "artifact_size": 14890099
-    },
-    {
-      "version": "2.113.25",
-      "git_sha": "4f56d031",
-      "git_sha_full": "4f56d0313eafe9048e544c349d1ea456428dfa7d",
-      "build": 2162,
-      "released_at": "2027-01-02T01:50:53+00:00",
-      "notes": "v2.113.25: chore(#1139): commit leftover ticket changes; fix(frontend): clear in-memory token on logout (#1139)",
-      "artifact": "dist/v2.113.25.tar.gz",
-      "sha256": "e73032ec939767f13360acc748d5ec8c6925ec2a4b61bfab49edadfd0d26ef64",
-      "artifact_size": 14889479
     }
   ]
 }
