@@ -404,7 +404,7 @@ def part_c_password(token) -> int:
         # Rate limit: after several failed attempts, verify returns 429
         for i in range(4):
             code, data = api("POST", f"/api/share-links/public/{tok}/verify", None, {"password": "wrong-pass"})
-            if not check(f"verify wrong password #{i+2} → 403", code == 403, f"HTTP {code} {data}"):
+            if not check(f"verify wrong password #{i + 2} → 403", code == 403, f"HTTP {code} {data}"):
                 failures += 1
         code, data = api("POST", f"/api/share-links/public/{tok}/verify", None, {"password": "wrong-pass"})
         if not check("verify rate limited → 429", code == 429, f"HTTP {code} {data}"):
