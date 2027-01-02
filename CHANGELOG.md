@@ -11,6 +11,12 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.50] - 2027-01-02
+
+### Changed
+
+- fix(auth): enforce WebAuthn verification and policy require (#1160)
+
 ## [2.113.49] - 2027-01-02
 
 ### Changed
