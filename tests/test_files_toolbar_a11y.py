@@ -81,7 +81,7 @@ def main():
             return 1
 
         try:
-            from playwright.sync_api import sync_playwright
+            from playwright.sync_api import sync_playwright  # pyright: ignore[reportMissingImports]
         except ImportError:
             print("playwright not installed — skipping")
             return 0
