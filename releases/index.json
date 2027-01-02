@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T05:42:50+00:00",
+  "generated_at": "2027-01-02T06:05:11+00:00",
   "latest": {
-    "version": "2.113.37",
-    "git_sha": "ede2b905",
-    "git_sha_full": "ede2b905aad3792a776e1853fc955ae764362be1",
-    "build": 2223,
-    "released_at": "2027-01-02T05:42:50+00:00",
-    "notes": "v2.113.37: chore(#1151): commit leftover ticket changes; test(pwa): improve waitUntil regression test (#1151); fix(pwa): wrap cache.put in event.waitUntil with catch (#1151)",
-    "artifact": "dist/v2.113.37.tar.gz",
-    "sha256": "311031762115326a3713d29aaad63e820322965849b971cd1acd05ee3f7ecddc",
-    "artifact_size": 14899962
+    "version": "2.113.38",
+    "git_sha": "2b35e871",
+    "git_sha_full": "2b35e8717c49feb4a95ed434d2a8abb023d03746",
+    "build": 2227,
+    "released_at": "2027-01-02T06:05:11+00:00",
+    "notes": "v2.113.38: chore(#1153): commit leftover ticket changes; fix(cert): use json_store for atomic state persistence (#1153)",
+    "artifact": "dist/v2.113.38.tar.gz",
+    "sha256": "9ae253e061c227b4856d3577f4929999c5cd70ee80f9b8fb4eb49bca97300509",
+    "artifact_size": 14900202
   },
   "releases": [
+    {
+      "version": "2.113.38",
+      "git_sha": "2b35e871",
+      "git_sha_full": "2b35e8717c49feb4a95ed434d2a8abb023d03746",
+      "build": 2227,
+      "released_at": "2027-01-02T06:05:11+00:00",
+      "notes": "v2.113.38: chore(#1153): commit leftover ticket changes; fix(cert): use json_store for atomic state persistence (#1153)",
+      "artifact": "dist/v2.113.38.tar.gz",
+      "sha256": "9ae253e061c227b4856d3577f4929999c5cd70ee80f9b8fb4eb49bca97300509",
+      "artifact_size": 14900202
+    },
     {
       "version": "2.113.37",
       "git_sha": "ede2b905",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.13.tar.gz",
       "sha256": "c02742f0ddde75bec8c539c4b8104bf721233747c7f08fe130135e07e98cfc05",
       "artifact_size": 14879294
-    },
-    {
-      "version": "2.113.12",
-      "git_sha": "9194637b",
-      "git_sha_full": "9194637b41a7f284f05841fee0051cff42460a61",
-      "build": 2110,
-      "released_at": "2027-01-01T22:31:26+00:00",
-      "notes": "v2.113.12: chore(#982): commit leftover ticket changes; test(fim): add behavioral UI test for showConfirm/emptyState (#982); fix(fim): add logger imports to satisfy frontend catch logging guard (#982)",
-      "artifact": "dist/v2.113.12.tar.gz",
-      "sha256": "023baeec2a50579c69bcda356afb99f300644ede31ff8d8cf915adf094f5ba4a",
-      "artifact_size": 14879071
     }
   ]
 }
