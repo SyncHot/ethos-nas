@@ -117,9 +117,11 @@ class Store:
                 except OSError:
                     stored_digest = ""
                 if stored_digest and stored_digest != digest:
-                    logger.error("Checksum mismatch for %s — quarantining", self._path, exc_info=True)
-                    self._quarantine_unlocked()
-                    return self._default_factory()
+                    logger.warning("Checksum mismatch for %s — sidecar stale, regenerating", self._path)
+                    try:
+                        self._write_sidecar_atomic(digest)
+                    except OSError:
+                        logger.warning("Could not rewrite checksum sidecar for %s", self._path, exc_info=True)
 
             # parse JSON
             try:
@@ -132,7 +134,7 @@ class Store:
             # bootstrap sidecar if missing
             if not sidecar.exists():
                 try:
-                    sidecar.write_text(digest + "\n", encoding="utf-8")
+                    self._write_sidecar_atomic(digest)
                 except OSError:
                     logger.warning("Could not write checksum sidecar for %s", self._path, exc_info=True)
 
@@ -230,6 +232,22 @@ class Store:
         )
         return upgraded
 
+    def _write_sidecar_atomic(self, digest: str) -> None:
+        sidecar = self._path.with_name(self._path.name + ".sha256")
+        fd, tmp = tempfile.mkstemp(prefix="." + sidecar.stem + "-", suffix=".tmp", dir=str(sidecar.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(digest + "\n")
+                fh.flush()
+                os.fsync(fh.fileno())
+            with contextlib.suppress(OSError):
+                os.chmod(tmp, self._mode)
+            os.replace(tmp, sidecar)
+        except Exception:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            raise
+
     def _write_unlocked(self, data: Any) -> None:
         if self._version is not None and isinstance(data, dict):
             data.setdefault("version", self._version)
@@ -260,12 +278,11 @@ class Store:
             with contextlib.suppress(OSError):
                 os.chmod(tmp, self._mode)
             os.replace(tmp, self._path)
-            # write checksum sidecar
+            # write checksum sidecar atomically
             try:
                 raw = self._path.read_bytes()
                 digest = hashlib.sha256(raw).hexdigest()
-                sidecar = self._path.with_name(self._path.name + ".sha256")
-                sidecar.write_text(digest + "\n", encoding="utf-8")
+                self._write_sidecar_atomic(digest)
             except OSError:
                 logger.warning("Could not write checksum sidecar for %s", self._path, exc_info=True)
         except Exception:
