@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T08:53:43+00:00",
+  "generated_at": "2027-01-02T09:23:50+00:00",
   "latest": {
-    "version": "2.113.45",
-    "git_sha": "759eee37",
-    "git_sha_full": "759eee377b90109afd3fae8e4b479ec261ea66ea",
-    "build": 2259,
-    "released_at": "2027-01-02T08:53:43+00:00",
-    "notes": "Fix core update provisioning rollback (v2.113.43/v2.113.44) and CI pyright heap",
-    "artifact": "dist/v2.113.45.tar.gz",
-    "sha256": "a2ea805258032f4b606a8e0727cd3bf2076b61e3a2293e934999a78d4ed82f72",
-    "artifact_size": 14955045
+    "version": "2.113.46",
+    "git_sha": "302af2a4",
+    "git_sha_full": "302af2a4dd047e96a9a28568676d1a72bee4953c",
+    "build": 2262,
+    "released_at": "2027-01-02T09:23:50+00:00",
+    "notes": "v2.113.46: fix(security): restrict ethos-usb-partition wrapper to whitelisted commands (#1157)",
+    "artifact": "dist/v2.113.46.tar.gz",
+    "sha256": "ffea1a6a033fc28586c3278f957cac9ddbdb5f7dd4fdd71ddb8481a0ed318862",
+    "artifact_size": 14956511
   },
   "releases": [
+    {
+      "version": "2.113.46",
+      "git_sha": "302af2a4",
+      "git_sha_full": "302af2a4dd047e96a9a28568676d1a72bee4953c",
+      "build": 2262,
+      "released_at": "2027-01-02T09:23:50+00:00",
+      "notes": "v2.113.46: fix(security): restrict ethos-usb-partition wrapper to whitelisted commands (#1157)",
+      "artifact": "dist/v2.113.46.tar.gz",
+      "sha256": "ffea1a6a033fc28586c3278f957cac9ddbdb5f7dd4fdd71ddb8481a0ed318862",
+      "artifact_size": 14956511
+    },
     {
       "version": "2.113.45",
       "git_sha": "759eee37",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.22.tar.gz",
       "sha256": "26f393f8894ceb2ca2e4d91cf44fa34de1526df3fa9d68b0e1d47edec6ea1cd1",
       "artifact_size": 14885698
-    },
-    {
-      "version": "2.113.20",
-      "git_sha": "1372cb41",
-      "git_sha_full": "1372cb41d4f6b70f085e7f440e46ab5db9b315ea",
-      "build": 2144,
-      "released_at": "2027-01-02T00:38:21+00:00",
-      "notes": "v2.113.20: chore(#1134): commit leftover ticket changes; test(user_isolation): update expectations for admin-only gallery/video config (#1134); fix(auth): require admin for gallery/video config endpoints (#1134)",
-      "artifact": "dist/v2.113.20.tar.gz",
-      "sha256": "15916e56698d511aa7b66b2f1a24a43b5febd9949ad7bb659528caec9b66eb0c",
-      "artifact_size": 14884853
     }
   ]
 }
