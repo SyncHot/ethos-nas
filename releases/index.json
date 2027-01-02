@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T13:50:18+00:00",
+  "generated_at": "2027-01-02T13:59:06+00:00",
   "latest": {
-    "version": "2.113.63",
-    "git_sha": "d19cc453",
-    "git_sha_full": "d19cc453b7430a800bfe13b2fca63571765be184",
-    "build": 2333,
-    "released_at": "2027-01-02T13:50:18+00:00",
-    "notes": "v2.113.63: chore(#987): commit leftover ticket changes; fix(ui): raise phone touch targets to ≥44 px (#987)",
-    "artifact": "dist/v2.113.63.tar.gz",
-    "sha256": "1b6c709845179662f5fda36e06113a79d70d7539d56772521185d3b52d9e131c",
-    "artifact_size": 14976371
+    "version": "2.113.64",
+    "git_sha": "baa9577d",
+    "git_sha_full": "baa9577d275b4c6a8f3f1547aec1ff577a4ec918",
+    "build": 2336,
+    "released_at": "2027-01-02T13:59:06+00:00",
+    "notes": "v2.113.64: fix(ui): replace hardcoded #ef4444 and inline styles in states.js (#988)",
+    "artifact": "dist/v2.113.64.tar.gz",
+    "sha256": "7add1bac0729a6e2cd02792607c3da9de76dc9d22a5530aafffb750114ab8f53",
+    "artifact_size": 14976724
   },
   "releases": [
+    {
+      "version": "2.113.64",
+      "git_sha": "baa9577d",
+      "git_sha_full": "baa9577d275b4c6a8f3f1547aec1ff577a4ec918",
+      "build": 2336,
+      "released_at": "2027-01-02T13:59:06+00:00",
+      "notes": "v2.113.64: fix(ui): replace hardcoded #ef4444 and inline styles in states.js (#988)",
+      "artifact": "dist/v2.113.64.tar.gz",
+      "sha256": "7add1bac0729a6e2cd02792607c3da9de76dc9d22a5530aafffb750114ab8f53",
+      "artifact_size": 14976724
+    },
     {
       "version": "2.113.63",
       "git_sha": "d19cc453",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.39.tar.gz",
       "sha256": "5dc9182e6fe038a47c1db52a5acbb6c019196a13135b199275e99f4cedeb3f98",
       "artifact_size": 14901042
-    },
-    {
-      "version": "2.113.38",
-      "git_sha": "2b35e871",
-      "git_sha_full": "2b35e8717c49feb4a95ed434d2a8abb023d03746",
-      "build": 2227,
-      "released_at": "2027-01-02T06:05:11+00:00",
-      "notes": "v2.113.38: chore(#1153): commit leftover ticket changes; fix(cert): use json_store for atomic state persistence (#1153)",
-      "artifact": "dist/v2.113.38.tar.gz",
-      "sha256": "9ae253e061c227b4856d3577f4929999c5cd70ee80f9b8fb4eb49bca97300509",
-      "artifact_size": 14900202
     }
   ]
 }
