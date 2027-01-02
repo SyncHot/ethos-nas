@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T13:37:15+00:00",
+  "generated_at": "2027-01-02T13:50:18+00:00",
   "latest": {
-    "version": "2.113.62",
-    "git_sha": "cc7da716",
-    "git_sha_full": "cc7da7162f43ff17f614640ff5f8df66438491c3",
-    "build": 2329,
-    "released_at": "2027-01-02T13:37:15+00:00",
-    "notes": "v2.113.62: chore(#986): commit leftover ticket changes; refactor(app): compress login toggle handler to keep app.js slim (#986); fix(ui): replace login emoji with uiIcon glyphs and improve accessibility (#986)",
-    "artifact": "dist/v2.113.62.tar.gz",
-    "sha256": "09de21bd6fd77223c8e81df352de4af36f49e2d7ceb57d886eeff2a6e2fe2b16",
-    "artifact_size": 14975951
+    "version": "2.113.63",
+    "git_sha": "d19cc453",
+    "git_sha_full": "d19cc453b7430a800bfe13b2fca63571765be184",
+    "build": 2333,
+    "released_at": "2027-01-02T13:50:18+00:00",
+    "notes": "v2.113.63: chore(#987): commit leftover ticket changes; fix(ui): raise phone touch targets to ≥44 px (#987)",
+    "artifact": "dist/v2.113.63.tar.gz",
+    "sha256": "1b6c709845179662f5fda36e06113a79d70d7539d56772521185d3b52d9e131c",
+    "artifact_size": 14976371
   },
   "releases": [
+    {
+      "version": "2.113.63",
+      "git_sha": "d19cc453",
+      "git_sha_full": "d19cc453b7430a800bfe13b2fca63571765be184",
+      "build": 2333,
+      "released_at": "2027-01-02T13:50:18+00:00",
+      "notes": "v2.113.63: chore(#987): commit leftover ticket changes; fix(ui): raise phone touch targets to ≥44 px (#987)",
+      "artifact": "dist/v2.113.63.tar.gz",
+      "sha256": "1b6c709845179662f5fda36e06113a79d70d7539d56772521185d3b52d9e131c",
+      "artifact_size": 14976371
+    },
     {
       "version": "2.113.62",
       "git_sha": "cc7da716",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.38.tar.gz",
       "sha256": "9ae253e061c227b4856d3577f4929999c5cd70ee80f9b8fb4eb49bca97300509",
       "artifact_size": 14900202
-    },
-    {
-      "version": "2.113.37",
-      "git_sha": "ede2b905",
-      "git_sha_full": "ede2b905aad3792a776e1853fc955ae764362be1",
-      "build": 2223,
-      "released_at": "2027-01-02T05:42:50+00:00",
-      "notes": "v2.113.37: chore(#1151): commit leftover ticket changes; test(pwa): improve waitUntil regression test (#1151); fix(pwa): wrap cache.put in event.waitUntil with catch (#1151)",
-      "artifact": "dist/v2.113.37.tar.gz",
-      "sha256": "311031762115326a3713d29aaad63e820322965849b971cd1acd05ee3f7ecddc",
-      "artifact_size": 14899962
     }
   ]
 }
