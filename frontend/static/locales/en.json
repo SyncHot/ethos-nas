@@ -181,5 +181,22 @@
   "login.wizard.setup_failed": "Setup failed",
   "login.wizard.connection_failed": "Connection failed",
   "package_window.load_error": "Could not load the package UI: {detail}",
-  "package_window.iframe_title": "{name} interface"
+  "package_window.iframe_title": "{name} interface",
+  "storage.usb.intro": "Supported USB volumes mount automatically under /mnt/<name>. Eject safely before unplugging a disk.",
+  "storage.usb.status_ready": "Auto-mount ready",
+  "storage.usb.status_ejected": "Ejected — replug or mount manually",
+  "storage.usb.status_unsupported": "Unsupported filesystem",
+  "storage.usb.status_absent": "Disk absent",
+  "storage.usb.btn_mount": "Mount",
+  "storage.usb.btn_eject": "Eject",
+  "storage.usb.btn_forget": "Forget",
+  "storage.usb.tag_automount": "Auto-mount",
+  "storage.usb.eject_confirm": "Safely eject {device}? Data is synced, the volume is unmounted and marked ejected — it will not auto-mount again until it is physically replugged or mounted manually.",
+  "storage.usb.eject_success": "Ejected {device} — not auto-mounting until replug or manual Mount",
+  "storage.usb.forget_confirm": "Forget {name}? Its /etc/fstab entry and remembered mount path will be removed. Data on the disk is not touched.",
+  "storage.usb.forget_success": "Forgot {name}",
+  "storage.usb.forget_failed": "Could not forget the volume",
+  "storage.usb.remembered_title": "Disconnected / remembered volumes",
+  "storage.usb.remembered_hint": "These volumes are remembered but their disks are not connected.",
+  "storage.usb.btn_unmount": "Unmount"
 }

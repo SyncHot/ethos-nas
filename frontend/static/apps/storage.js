@@ -9,6 +9,7 @@ import { notify } from '../core/notification-center.js';
 import { startTask } from '../core/progress.js';
 import { mountShell, applyBarWidths } from '../core/ui-shell.js';
 import { showRestartOverlay } from '../core/window-manager.js';
+import { t } from '../core/i18n.js';
 
 const SECTIONS = [
     { id: 'disks', label: 'Disks', title: 'Physical Disks', subtitle: 'Drives attached to this host.', testId: 'storage-tab-disks' },
@@ -218,23 +219,32 @@ async function loadUsbTab(isCurrent) {
                     const size = part.size_bytes ? formatBytes(part.size_bytes) : '—';
                     let status;
                     let mountButton = '';
+                    let forgetButton = '';
                     if (!part.mountable) {
-                        status = `<span class="ui-tag is-warn">${escapeHtml(part.fstype || 'unformatted')}</span>`;
+                        status = `<span class="ui-tag is-warn" data-testid="usb-status-${escapeAttr(part.name)}">${escapeHtml(t('storage.usb.status_unsupported'))}${part.fstype ? ` · ${escapeHtml(part.fstype)}` : ''}</span>`;
                     } else if (part.mounted) {
-                        status = `<span class="ui-tag is-ok">${escapeHtml(part.mountpoint)}</span>`;
-                        mountButton = `<button class="ui-btn small" data-class="usb-unmount" data-device="${escapeAttr(part.device)}" data-testid="usb-unmount-${escapeAttr(part.name)}">Unmount</button>`;
+                        status = `<span class="ui-tag is-ok" data-testid="usb-status-${escapeAttr(part.name)}">${escapeHtml(part.mountpoint)}</span>`;
+                        mountButton = `<button class="ui-btn small" data-class="usb-unmount" data-device="${escapeAttr(part.device)}" data-testid="usb-unmount-${escapeAttr(part.name)}">${escapeHtml(t('storage.usb.btn_eject'))}</button>`;
+                    } else if (part.status === 'ejected' || part.ejected) {
+                        status = `<span class="ui-tag is-warn" data-testid="usb-status-${escapeAttr(part.name)}">${escapeHtml(t('storage.usb.status_ejected'))}${part.last_mountpoint ? ` · ${escapeHtml(part.last_mountpoint)}` : ''}</span>`;
+                        mountButton = `<button class="ui-btn small primary" data-class="usb-mount" data-device="${escapeAttr(part.device)}" data-folder="${escapeAttr(part.last_mountpoint || part.label || (`usb_${part.name}`))}" data-testid="usb-mount-${escapeAttr(part.name)}">${escapeHtml(t('storage.usb.btn_mount'))}</button>`;
+                        forgetButton = `<button class="ui-btn small danger" data-class="usb-forget" data-device="${escapeAttr(part.device)}" data-name="${escapeAttr(part.label || part.device)}" data-testid="usb-forget-${escapeAttr(part.name)}">${escapeHtml(t('storage.usb.btn_forget'))}</button>`;
                     } else {
-                        status = `<span class="ui-tag is-warn">Not mounted${part.last_mountpoint ? ` (was ${escapeHtml(part.last_mountpoint)})` : ''}</span>`;
-                        mountButton = `<button class="ui-btn small primary" data-class="usb-mount" data-device="${escapeAttr(part.device)}" data-folder="${escapeAttr(part.last_mountpoint || part.label || (`usb_${part.name}`))}" data-testid="usb-mount-${escapeAttr(part.name)}">Mount</button>`;
+                        status = `<span class="ui-tag is-info" data-testid="usb-status-${escapeAttr(part.name)}">${escapeHtml(t('storage.usb.status_ready'))}${part.last_mountpoint ? ` · ${escapeHtml(part.last_mountpoint)}` : ''}</span>`;
+                        mountButton = `<button class="ui-btn small" data-class="usb-mount" data-device="${escapeAttr(part.device)}" data-folder="${escapeAttr(part.last_mountpoint || part.label || (`usb_${part.name}`))}" data-testid="usb-mount-${escapeAttr(part.name)}">${escapeHtml(t('storage.usb.btn_mount'))}</button>`;
+                        forgetButton = part.last_mountpoint || part.managed
+                            ? `<button class="ui-btn small" data-class="usb-forget" data-device="${escapeAttr(part.device)}" data-name="${escapeAttr(part.label || part.device)}" data-testid="usb-forget-${escapeAttr(part.name)}">${escapeHtml(t('storage.usb.btn_forget'))}</button>`
+                            : '';
                     }
                     return `<div class="ui-list-row">
                         <span class="ui-tag">${escapeHtml(part.name)}</span>
                         ${part.label ? `<span>${escapeHtml(part.label)}</span>` : ''}
                         ${part.mountable ? `<span class="ui-tag is-info">${escapeHtml(part.fstype || '—')}</span>` : ''}
                         <span class="ui-tag">${size}</span>
-                        ${part.managed ? '<span class="ui-tag is-ok">Persistent</span>' : ''}
+                        ${part.managed || part.status === 'mounted' ? `<span class="ui-tag is-ok">${escapeHtml(t('storage.usb.tag_automount'))}</span>` : ''}
                         <span class="ui-list-row-main">${status}</span>
                         ${canManage ? mountButton : ''}
+                        ${canManage ? forgetButton : ''}
                         ${canManage && part.mountable ? `<button class="ui-btn small" data-class="usb-relabel" data-device="${escapeAttr(part.device)}" data-label="${escapeAttr(part.label || '')}" data-fstype="${escapeAttr(part.fstype || '')}" data-testid="usb-relabel-${escapeAttr(part.name)}">Rename</button>` : ''}
                         ${canManage ? `<button class="ui-btn small" data-class="usb-format" data-device="${escapeAttr(part.device)}" data-name="${escapeAttr(part.name)}" data-fstype="${escapeAttr(part.fstype || '')}" data-testid="usb-format-${escapeAttr(part.name)}">Format</button>` : ''}
                         ${canManage ? `<button class="ui-btn small danger" data-class="usb-delete" data-device="${escapeAttr(part.device)}" data-testid="usb-delete-${escapeAttr(part.name)}">Delete</button>` : ''}
@@ -260,6 +270,40 @@ async function loadUsbTab(isCurrent) {
             </section>`;
         }).join('');
 
+        const connectedKeys = new Set();
+        devices.forEach((device) => {
+            (device.partitions || []).forEach((part) => { if (part.key) connectedKeys.add(part.key); });
+        });
+        const remembered = (data.remembered_volumes || []).filter((vol) => vol.key && !connectedKeys.has(vol.key));
+        const rememberedHtml = remembered.length
+            ? `<section class="ui-panel" data-testid="storage-usb-remembered">
+                <div class="ui-toolbar">
+                    <div>
+                        <h2>${escapeHtml(t('storage.usb.remembered_title'))}</h2>
+                        <p class="ui-muted">${escapeHtml(t('storage.usb.remembered_hint'))}</p>
+                    </div>
+                    <span class="ui-tag">${remembered.length}</span>
+                </div>
+                <div class="ui-panel-body ui-list">
+                    ${remembered.map((vol) => {
+                        const label = vol.label || vol.path || vol.key;
+                        const ejected = vol.status === 'ejected';
+                        const statusText = ejected ? t('storage.usb.status_ejected') : t('storage.usb.status_absent');
+                        const action = canManage
+                            ? `<button class="ui-btn small danger" data-class="usb-forget" data-key="${escapeAttr(vol.key)}" data-mountpoint="${escapeAttr(vol.path || '')}" data-name="${escapeAttr(label)}" data-testid="usb-forget-missing-${escapeAttr(vol.key)}">${escapeHtml(t('storage.usb.btn_forget'))}</button>`
+                            : '';
+                        return `<div class="ui-list-row">
+                            <span>${escapeHtml(label)}</span>
+                            <span class="ui-tag">${escapeHtml(vol.path || '—')}</span>
+                            <span class="ui-tag ${ejected ? 'is-warn' : ''}">${escapeHtml(statusText)}</span>
+                            <span class="ui-list-row-main ui-muted">${escapeHtml(vol.key)}</span>
+                            ${action}
+                        </div>`;
+                    }).join('')}
+                </div>
+            </section>`
+            : '';
+
         // Admins only: explain why XFS/Btrfs (or any fs) is missing from the
         // format/partition pickers instead of hiding it silently (#402).
         const missingHint = canManage && _usbMissingFilesystems.length
@@ -274,7 +318,7 @@ async function loadUsbTab(isCurrent) {
             <div class="ui-toolbar">
                 <div>
                     <h2>${uiIcon('usb', ICON_SIZES.md)} USB Storage Devices</h2>
-                    <p class="ui-muted">Removable drives, partitions and mount state.</p>
+                    <p class="ui-muted">${escapeHtml(t('storage.usb.intro'))}</p>
                 </div>
                 <div class="ui-row">
                     <span class="ui-tag">${devices.length} device${devices.length === 1 ? '' : 's'}</span>
@@ -284,7 +328,8 @@ async function loadUsbTab(isCurrent) {
             ${missingHint}
             ${devices.length
                 ? `<div class="ui-grid">${cards}</div>`
-                : emptyState({ icon: 'usb', title: 'No USB storage connected', hint: 'Plug a drive in and refresh this view.' })}`;
+                : emptyState({ icon: 'usb', title: 'No USB storage connected', hint: 'Plug a drive in and refresh this view.' })}
+            ${rememberedHtml}`;
 
         _wireUsbActions(content);
         content.querySelector('[data-refresh-usb]')?.addEventListener('click', () => _runSection('usb'));
@@ -304,6 +349,9 @@ function _wireUsbActions(content) {
     });
     content.querySelectorAll('[data-class="usb-unmount"]').forEach((btn) => {
         btn.addEventListener('click', () => usbUnmountAction(btn));
+    });
+    content.querySelectorAll('[data-class="usb-forget"]').forEach((btn) => {
+        btn.addEventListener('click', () => usbForgetAction(btn));
     });
     content.querySelectorAll('[data-class="usb-relabel"]').forEach((btn) => {
         btn.addEventListener('click', () => openRelabelDialog(btn.dataset.device, btn.dataset.label || '', btn.dataset.fstype || ''));
@@ -1203,23 +1251,54 @@ async function usbMountAction(btn) {
     _runSection('usb');
 }
 
+async function usbForgetAction(btn) {
+    const device = btn.dataset.device || '';
+    const key = btn.dataset.key || '';
+    const mountpoint = btn.dataset.mountpoint || '';
+    const name = btn.dataset.name || device || key || mountpoint;
+    const ok = await showConfirm(
+        t('storage.usb.btn_forget'),
+        t('storage.usb.forget_confirm', { name }),
+    );
+    if (!ok) return;
+    const previous = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = '…';
+    try {
+        await apiRequest('/api/storage/usb/forget', {
+            method: 'POST',
+            body: device ? { device } : { key, mountpoint },
+        });
+        notify({ kind: 'success', message: t('storage.usb.forget_success', { name }) });
+    } catch (err) {
+        const msg = err?.detail || err?.message || '';
+        logError('Storage: USB forget failed', String(msg));
+        notify({ kind: 'error', message: `${t('storage.usb.forget_failed')}: ${msg}` });
+        btn.disabled = false;
+        btn.innerHTML = previous;
+        return;
+    }
+    _runSection('usb');
+}
+
 async function usbUnmountAction(btn) {
     const device = btn.dataset.device;
     const ok = await showConfirm(
-        'Unmount USB drive',
-        `Unmount ${device} permanently? The drive is unmounted now and its /etc/fstab entries are removed, so it will not be mounted automatically on the next boot.`,
+        t('storage.usb.btn_eject'),
+        t('storage.usb.eject_confirm', { device }),
     );
     if (!ok) return;
 
     const previous = btn.innerHTML;
     btn.disabled = true;
-    btn.textContent = 'Unmounting...';
+    btn.textContent = '…';
     try {
         await apiRequest('/api/storage/usb/unmount', { method: 'POST', body: { device } });
-        notify({ kind: 'success', message: `Unmounted ${device}` });
+        notify({ kind: 'success', message: t('storage.usb.eject_success', { device }) });
     } catch (err) {
-        logError('Storage: USB unmount failed', err?.detail || err?.message);
-        notify({ kind: 'error', message: err?.detail || err?.message || 'Unmount failed' });
+        const msg = err?.detail || err?.message || '';
+        logError('Storage: USB unmount failed', String(msg));
+        notify({ kind: 'error', message: `${t('storage.usb.btn_eject')}: ${msg}` });
         btn.disabled = false;
         btn.innerHTML = previous;
         return;

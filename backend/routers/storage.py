@@ -265,7 +265,7 @@ async def get_partitions() -> dict:
 @router.get("/usb")
 async def get_usb_devices() -> dict:
     """List connected USB storage devices with mountable partitions."""
-    from backend.services import usb_partition_service
+    from backend.services import usb_mount_service, usb_partition_service
 
     try:
         devices = await asyncio.to_thread(_usb_devices)
@@ -274,6 +274,7 @@ async def get_usb_devices() -> dict:
     except Exception as exc:  # noqa: BLE001 — surface a clean error to the UI
         logger.warning("USB device listing failed: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc))
+    remembered = await asyncio.to_thread(usb_mount_service.list_registry_volumes)
     return {
         "usb_devices": devices,
         "total": len(devices),
@@ -282,6 +283,10 @@ async def get_usb_devices() -> dict:
         # package to install. Additive — `supported_filesystems` shape is
         # unchanged for existing clients (#402).
         "missing_filesystems": missing,
+        # Remembered volumes (including disconnected/ejected ones) so the
+        # Storage UI can show "disk absent"/"ejected" states next to the
+        # connected disks instead of silently hiding the mount path.
+        "remembered_volumes": remembered,
     }
 
 
@@ -321,6 +326,44 @@ async def mount_usb_device(req: UsbMountRequest) -> dict:
         f"{result['device']} → {result['mountpoint']} (persistent, nofail)",
         source="storage",
     )
+    return result
+
+
+class UsbForgetRequest(BaseModel):
+    device: Optional[str] = None
+    key: Optional[str] = None
+    mountpoint: Optional[str] = None
+
+
+@router.post("/usb/forget", dependencies=[Depends(require_admin)])
+async def forget_usb_device(req: UsbForgetRequest) -> dict:
+    """Forget a volume: remove its fstab entries and remembered path.
+
+    Accepts a device (connected disk), or key+mountpoint for a disconnected /
+    forgotten placeholder entry shown in the Storage UI.
+    """
+    from backend.services import usb_mount_service
+    from backend.services.notifications_service import emit_event
+
+    if not req.device and not req.key and not req.mountpoint:
+        raise HTTPException(status_code=400, detail="device, key or mountpoint is required")
+    try:
+        if req.device:
+            result = await asyncio.to_thread(usb_mount_service.forget_usb, req.device)
+        else:
+            result = await asyncio.to_thread(
+                usb_mount_service.forget_volume,
+                req.key or "",
+                req.mountpoint or "",
+                "",
+            )
+    except usb_mount_service.UsbMountError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("USB forget failed for %s", req.device or req.key)
+        emit_event("error", "USB forget failed", f"{req.device or req.key}: {exc}", source="storage")
+        raise HTTPException(status_code=500, detail=f"Forget failed: {exc}")
+    emit_event("success", "USB volume forgotten", f"{result.get('device') or result.get('forgotten') or 'volume'} ({result.get('mountpoint') or 'no path'})", source="storage")
     return result
 
 

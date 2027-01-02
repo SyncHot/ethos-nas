@@ -181,5 +181,22 @@
   "login.wizard.setup_failed": "Konfiguracja nie powiodła się",
   "login.wizard.connection_failed": "Brak połączenia",
   "package_window.load_error": "Nie udało się załadować UI pakietu: {detail}",
-  "package_window.iframe_title": "Interfejs {name}"
+  "package_window.iframe_title": "Interfejs {name}",
+  "storage.usb.intro": "Obsługiwane wolumeny USB montują się automatycznie w /mnt/<nazwa>. Przed odłączeniem dysku użyj bezpiecznego wysunięcia.",
+  "storage.usb.status_ready": "Gotowy do auto-montowania",
+  "storage.usb.status_ejected": "Wysunięty — podłącz ponownie lub zamontuj ręcznie",
+  "storage.usb.status_unsupported": "Nieobsługiwany system plików",
+  "storage.usb.status_absent": "Brak dysku",
+  "storage.usb.btn_mount": "Zamontuj",
+  "storage.usb.btn_eject": "Wysuń",
+  "storage.usb.btn_forget": "Zapomnij",
+  "storage.usb.tag_automount": "Auto-montowanie",
+  "storage.usb.eject_confirm": "Bezpiecznie wysunąć {device}? Dane zostaną zsynchronizowane, wolumen odmontowany i oznaczony jako wysunięty — nie zamontuje się ponownie automatycznie do czasu ponownego podłączenia lub ręcznego zamontowania.",
+  "storage.usb.eject_success": "Wysunięto {device} — brak auto-montowania do ponownego podłączenia lub ręcznego montowania",
+  "storage.usb.forget_confirm": "Zapomnieć {name}? Wpis w /etc/fstab i zapamiętana ścieżka montowania zostaną usunięte. Dane na dysku pozostaną nietknięte.",
+  "storage.usb.forget_success": "Zapomniano {name}",
+  "storage.usb.forget_failed": "Nie udało się zapomnieć wolumenu",
+  "storage.usb.remembered_title": "Odłączone / zapamiętane wolumeny",
+  "storage.usb.remembered_hint": "Te wolumeny są zapamiętane, ale ich dyski nie są podłączone.",
+  "storage.usb.btn_unmount": "Odmontuj"
 }

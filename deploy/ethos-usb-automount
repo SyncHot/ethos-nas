@@ -26,6 +26,7 @@ import sys
 import time
 
 FSTAB_PATH = "/etc/fstab"
+REGISTRY_PATH = os.environ.get("ETHOS_USB_MOUNTS_FILE", "/var/lib/ethos-nas/data/usb_mounts.json")
 MOUNT_ROOT = "/mnt"
 MANAGED_BEGIN = "# >>> EthOS NAS USB mounts (managed by the Storage app)"
 MANAGED_END = "# <<< EthOS NAS USB mounts"
@@ -114,6 +115,74 @@ def _read_fstab():
         return handle.read().splitlines()
 
 
+def _unit_key(unit):
+    if unit.get("partuuid"):
+        return f"PARTUUID={unit['partuuid']}"
+    if unit.get("uuid"):
+        return f"UUID={unit['uuid']}"
+    return ""
+
+
+def _load_registry():
+    """Read the volume registry (legacy bare map or v2); missing -> empty."""
+    volumes = {}
+    try:
+        with open(REGISTRY_PATH, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return {"version": 2, "volumes": volumes}
+    raw = data.get("volumes") if isinstance(data, dict) and isinstance(data.get("volumes"), dict) else data
+    if not isinstance(raw, dict):
+        return {"version": 2, "volumes": volumes}
+    for key, value in raw.items():
+        if not isinstance(key, str):
+            continue
+        if isinstance(value, str):
+            volumes[key] = {"path": value, "label": "", "fstype": "", "last_seen": "", "status": "ready"}
+        elif isinstance(value, dict) and isinstance(value.get("path"), str):
+            volumes[key] = {
+                "path": value["path"],
+                "label": str(value.get("label") or ""),
+                "fstype": str(value.get("fstype") or ""),
+                "last_seen": str(value.get("last_seen") or ""),
+                "status": str(value.get("status") or "ready"),
+            }
+    return {"version": 2, "volumes": volumes}
+
+
+def _save_registry(registry):
+    try:
+        import tempfile
+
+        directory = os.path.dirname(REGISTRY_PATH) or "."
+        os.makedirs(directory, exist_ok=True)
+        try:
+            st = os.stat(REGISTRY_PATH)
+            uid, gid, mode = st.st_uid, st.st_gid, st.st_mode & 0o777
+        except OSError:
+            uid = gid = None
+            mode = 0o640
+        fd, tmp = tempfile.mkstemp(prefix=".usb_mounts.", dir=directory)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(registry, handle, indent=2)
+                handle.write("\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            if uid is not None and gid is not None:
+                try:
+                    os.chown(tmp, uid, gid)
+                except OSError:
+                    pass
+            os.chmod(tmp, mode)
+            os.replace(tmp, REGISTRY_PATH)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+    except OSError as exc:
+        _log(f"could not update volume registry: {exc}")
+
+
 def _write_fstab(lines):
     content = "\n".join(lines) + "\n"
     backup = FSTAB_PATH + ".ethos-backup"
@@ -198,7 +267,27 @@ def _safe_folder(name):
     return re.sub(r"[^A-Za-z0-9._-]", "_", name or "").strip("._")
 
 
-def _derive_mountpoint(unit, used, mount_root=MOUNT_ROOT):
+def _mountpoint_usable(candidate, used, mount_root):
+    if not candidate or candidate in used:
+        return False
+    root = os.path.abspath(mount_root).rstrip("/")
+    if os.path.dirname(os.path.abspath(candidate)) != root:
+        return False
+    if os.path.exists(candidate):
+        if not os.path.isdir(candidate):
+            return False
+        try:
+            if os.listdir(candidate):
+                # Never hide files that may already be on the root fs.
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def _derive_mountpoint(unit, used, mount_root=MOUNT_ROOT, preferred=None):
+    if preferred and _mountpoint_usable(preferred, used, mount_root):
+        return preferred
     base = (
         _safe_folder(unit.get("label"))
         or _safe_folder(unit.get("model"))
@@ -208,22 +297,12 @@ def _derive_mountpoint(unit, used, mount_root=MOUNT_ROOT):
     for n in range(1, 100):
         folder = base if n == 1 else f"{base}_{n}"
         candidate = os.path.join(mount_root, folder)
-        if candidate in used:
-            continue
-        if os.path.exists(candidate):
-            if not os.path.isdir(candidate):
-                continue
-            try:
-                if os.listdir(candidate):
-                    # Never hide files that may already be on the root fs.
-                    continue
-            except OSError:
-                continue
-        return candidate
+        if _mountpoint_usable(candidate, used, mount_root):
+            return candidate
     raise RuntimeError(f"no free mount point under {mount_root} for {unit.get('device')}")
 
 
-def plan_fstab(lines, units, mount_root=MOUNT_ROOT):
+def plan_fstab(lines, units, mount_root=MOUNT_ROOT, memory=None):
     """Return (new_lines, assignments) migrating USB entries to managed block.
 
     Pure function (no filesystem mutation except stat/listdir on candidate
@@ -293,7 +372,8 @@ def plan_fstab(lines, units, mount_root=MOUNT_ROOT):
         key = _fstab_what(unit)
         entries = found.get(key, [])
         if not entries:
-            where = _derive_mountpoint(unit, used, mount_root)
+            preferred = (memory or {}).get(_unit_key(unit), "")
+            where = _derive_mountpoint(unit, used, mount_root, preferred=preferred)
             entries = [
                 {
                     "unit": unit,
@@ -406,7 +486,7 @@ def _activate(mountpoint, timeout=12.0):
     return mountpoint in real
 
 
-def sync_all():
+def sync_all(trigger_device=None):
     try:
         units = _usb_units()
     except Exception as exc:  # noqa: BLE001 - daemon must keep running
@@ -414,9 +494,34 @@ def sync_all():
         return
     if not units:
         return
+    registry = _load_registry()
+    changed = False
+    # A physical replug is the only automatic way out of the ejected state;
+    # manual Mount clears it in the backend as well.
+    if trigger_device:
+        for unit in units:
+            key = _unit_key(unit)
+            entry = registry["volumes"].get(key)
+            if entry and entry.get("status") == "ejected" and unit.get("name") == trigger_device:
+                entry["status"] = "ready"
+                changed = True
+                _log(f"replug detected for {unit['device']}, clearing ejected state")
+    active_units = []
+    for unit in units:
+        key = _unit_key(unit)
+        entry = registry["volumes"].get(key)
+        if entry and entry.get("status") == "ejected":
+            _log(f"{unit['device']} is safely ejected — not auto-mounting")
+            continue
+        active_units.append(unit)
+    if not active_units:
+        if changed:
+            _save_registry(registry)
+        return
+    memory = {key: entry["path"] for key, entry in registry["volumes"].items() if entry.get("path")}
     try:
         lines = _read_fstab()
-        new_lines, assignments = plan_fstab(lines, units)
+        new_lines, assignments = plan_fstab(lines, active_units, memory=memory)
         if new_lines != lines:
             _write_fstab(new_lines)
             _daemon_reload()
@@ -424,6 +529,34 @@ def sync_all():
         _log(f"fstab sync failed: {exc}")
         return
     real, all_mounts = _mountinfo()
+    for item in assignments:
+        mountpoint = item["mountpoint"]
+        unit = item["unit"]
+        key = _unit_key(unit)
+        entry = registry["volumes"].get(key) or {
+            "path": mountpoint,
+            "label": str(unit.get("label") or ""),
+            "fstype": str(unit.get("fstype") or ""),
+            "last_seen": "",
+            "status": "ready",
+        }
+        primary = os.path.join(MOUNT_ROOT, os.path.basename(mountpoint)) if os.path.dirname(mountpoint) == MOUNT_ROOT else entry.get("path", "")
+        if key:
+            before = dict(entry)
+            entry.update(
+                {
+                    "path": entry.get("path") or primary or mountpoint,
+                    "label": str(unit.get("label") or entry.get("label") or ""),
+                    "fstype": str(unit.get("fstype") or entry.get("fstype") or ""),
+                    "last_seen": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                }
+            )
+            entry["status"] = "mounted" if mountpoint in real else "ready"
+            if entry != before:
+                registry["volumes"][key] = entry
+                changed = True
+    if changed:
+        _save_registry(registry)
     for item in assignments:
         mountpoint = item["mountpoint"]
         unit = item["unit"]
@@ -436,6 +569,18 @@ def sync_all():
             _log(f"auto-mounted {unit['device']} at {mountpoint} ({item['fstype']})")
         else:
             _log(f"waiting for {unit['device']} automount at {mountpoint}")
+    if assignments:
+        real, _ = _mountinfo()
+        touched = False
+        for item in assignments:
+            unit = item["unit"]
+            key = _unit_key(unit)
+            entry = registry["volumes"].get(key)
+            if entry and item["mountpoint"] in real and entry.get("status") != "mounted":
+                entry["status"] = "mounted"
+                touched = True
+        if touched:
+            _save_registry(registry)
 
 
 def watch():
@@ -454,6 +599,7 @@ def watch():
             continue
         _log("watching udev block events")
         deadline = 0.0
+        trigger_device = None
         try:
             while True:
                 timeout = max(0.1, deadline - time.time()) if deadline else 30.0
@@ -463,10 +609,16 @@ def watch():
                     if not line:
                         break
                     if "UDEV" in line and ("add" in line or "change" in line or "remove" in line):
+                        if "add" in line:
+                            for token in line.split():
+                                if "/block/" in token:
+                                    trigger_device = os.path.basename(token.rstrip(")"))
+                                    break
                         deadline = time.time() + 1.5
                 elif deadline and time.time() >= deadline:
                     deadline = 0.0
-                    sync_all()
+                    sync_all(trigger_device)
+                    trigger_device = None
         except Exception as exc:  # noqa: BLE001
             _log(f"udev watch error: {exc}")
         finally:

@@ -129,6 +129,63 @@ def main():
     check("backup created", backup.is_file() and "UUID=root" in backup.read_text())
     check("fstab replaced", "x-systemd.automount" in fstab.read_text())
 
+    print("\n[6] extended volume registry (migration, ejected, forget)")
+    reg_tmp = Path(tempfile.mkdtemp(prefix="ethos-usb-registry-"))
+    state2 = reg_tmp / "usb_mounts.json"
+    state2.write_text('{"PARTUUID=legacy": "/mnt/Legacy"}')
+    with mock.patch.object(um, "STATE_PATH", str(state2)):
+        loaded = um._load_registry()
+        check("legacy map migrates to v2 registry", loaded["version"] == 2 and loaded["volumes"]["PARTUUID=legacy"]["path"] == "/mnt/Legacy", str(loaded))
+        check("legacy map still readable via _load_memory", um._load_memory().get("PARTUUID=legacy") == "/mnt/Legacy", str(um._load_memory()))
+        um._remember("PARTUUID=ejected", "/mnt/Backup2", label="Backup2", fstype="ext4", status="ejected")
+        entry = um._load_registry()["volumes"]["PARTUUID=ejected"]
+        check("ejected status persisted", entry["status"] == "ejected" and entry["label"] == "Backup2", str(entry))
+        from backend.services import storage_guard as sg
+        guard_vols = sg.parse_memory_volumes(um._load_registry())
+        check("storage guard understands v2 registry", any(v.mountpoint == "/mnt/Backup2" for v in guard_vols), str(guard_vols))
+
+        info = {
+            "device": "/dev/sdz1", "name": "sdz1", "label": "Archive", "partuuid": "forget-me",
+            "uuid": "", "fstype": "ext4", "mountpoint": "",
+        }
+        wrote = {}
+
+        def fake_write(lines):
+            wrote["lines"] = lines
+
+        with (
+            mock.patch.object(um, "_resolve_device", return_value=info),
+            mock.patch.object(um, "_read_fstab", return_value=[
+                "UUID=root / ext4 defaults 0 1",
+                "PARTUUID=forget-me /mnt/Archive ext4 defaults,nofail,x-systemd.automount 0 2",
+            ]),
+            mock.patch.object(um, "_write_fstab", side_effect=fake_write),
+            mock.patch.object(um, "_reload_systemd"),
+            mock.patch.object(um, "_run_privileged", return_value=mock.Mock(returncode=0)),
+        ):
+            um._remember("PARTUUID=forget-me", "/mnt/Archive", label="Archive", fstype="ext4", status="ejected")
+            res = um.forget_usb("/dev/sdz1")
+            check("forget removes fstab entry", res["fstab_entries_removed"] == 1 and "forget-me" not in "\n".join(wrote.get("lines", [])), str(res))
+            check("forget drops registry memory", "PARTUUID=forget-me" not in um._load_registry()["volumes"], str(um._load_registry()))
+        info_mounted = dict(info, mountpoint="/mnt/Archive")
+        with mock.patch.object(um, "_resolve_device", return_value=info_mounted):
+            try:
+                um.forget_usb("/dev/sdz1")
+                refused = False
+            except um.UsbMountError:
+                refused = True
+            check("forget refuses a mounted volume", refused)
+
+    print("\n[7] planner remembers registry path even after label change")
+    root3 = Path(tempfile.mkdtemp(prefix="ethos-usb-plan3-"))
+    preferred = root3 / "Archive"
+    preferred.mkdir()
+    changed = dict(new_unit, label="Renamed")
+    lines3, assign3 = au.plan_fstab(
+        ["UUID=root / ext4 defaults 0 1"], [changed], str(root3), memory={"PARTUUID=new-part": str(preferred)}
+    )
+    check("remembered path reused after label change", assign3[0]["mountpoint"] == str(preferred), str(assign3))
+
     failed = [r for r in RESULTS if not r[1]]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")
     return 1 if failed else 0

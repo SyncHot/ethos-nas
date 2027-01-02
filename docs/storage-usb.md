@@ -133,6 +133,10 @@ and implemented via `deploy/ethos-usb-baseline` + `deploy/ethos-update`.
 - [ ] Manual verification on a real USB drive (relabel + mount/unmount cycles)
 - [x] `missing_filesystems` in `GET /api/storage/usb` + admin hint in Storage UI (#402)
 - [x] Format/Partition dialogs disable unavailable filesystems with package hint (#402)
+- [x] Extended volume registry (`usb_mounts.json` v2: path, label, fstype, last_seen, status) with automatic migration from the legacy bare map
+- [x] Safe eject (`ejected` state retained until replug or manual Mount) + separate **Forget** volume action (`POST /api/storage/usb/forget`)
+- [x] Storage guard (`backend/services/storage_guard.py`) for fstab/registry mount points, wired into `path_scope` + backup preflight
+- [x] Backup preflight: unmounted USB target → `skipped` with `volume_unmounted`, no `makedirs`/tmp files on the root fs, schedule stays enabled
 
 ## Verification log
 
@@ -165,3 +169,26 @@ mounted automatically on boot and hot-plug, without clicking "Mount".
 
 Storage UI/API mount operations use the same options and manager; paths under
 managed mount points are additionally checked by the application storage guard.
+
+### Volume registry, safe eject and guard
+
+- `usb_mounts.json` is a v2 registry (`{"version": 2, "volumes": {key: {path,
+  label, fstype, last_seen, status}}}`). Legacy bare maps
+  (`{"PARTUUID=…": "/mnt/…"}`) are migrated on read; the storage guard reads
+  both shapes.
+- Eject (`POST /api/storage/usb/unmount`) syncs, unmounts, removes the fstab
+  entry and marks the volume `ejected`. The daemon does not auto-mount it
+  again until the partition receives a fresh udev `add` (physical replug) or
+  the user clicks **Mount**; **Forget** removes the fstab entry, registry
+  memory and empty placeholder (`POST /api/storage/usb/forget`).
+- The backend storage guard verifies `/proc/self/mountinfo`: a path under a
+  managed mount point is only allowed when a real (non-autofs) mount is
+  present at that path and the mounted device matches the expected
+  PARTUUID/UUID. Otherwise the API returns HTTP 409 with
+  `X-Ethos-Error-Code: volume_unmounted` or `volume_mismatch` and a readable
+  message; symlink escapes and root-fs fallback are rejected.
+- Backup preflight uses the guard instead of `os.path.isdir(destination)`:
+  with the disk disconnected a run is recorded as `skipped` (not `success`
+  and not `Permission denied`), a single deduplicated warning notification is
+  emitted per schedule/state, no directory or temp file is created on the root
+  filesystem, and the next run after replug succeeds automatically.

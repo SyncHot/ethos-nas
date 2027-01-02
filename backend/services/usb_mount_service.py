@@ -42,6 +42,7 @@ import logging
 import os
 import re
 import subprocess
+from datetime import datetime, timezone
 import threading
 import time
 from pathlib import Path
@@ -233,6 +234,7 @@ def list_usb_devices() -> list[dict]:
     tree = _lsblk_tree()
     managed_lines = _managed_entries()
     memory = _load_memory()  # remembered mount points (stable paths)
+    registry = _load_registry()["volumes"]
     devices = []
     for disk in tree:
         if (disk.get("tran") or "") != "usb" or disk.get("type") != "disk":
@@ -249,6 +251,15 @@ def list_usb_devices() -> list[dict]:
             partuuid = (unit.get("partuuid") or "").strip()
             uuid = (unit.get("uuid") or "").strip()
             mountpoint = (unit.get("mountpoint") or "").strip()
+            key = _unit_key(unit)
+            entry = registry.get(key) or {}
+            if not isinstance(entry, dict):
+                entry = {}
+            status = "unsupported" if fstype not in MOUNTABLE_FSTYPES else "ready"
+            if bool(mountpoint):
+                status = "mounted"
+            elif entry.get("status") == "ejected":
+                status = "ejected"
             partitions.append(
                 {
                     "device": f"/dev/{name}",
@@ -259,9 +270,13 @@ def list_usb_devices() -> list[dict]:
                     "mountable": fstype in MOUNTABLE_FSTYPES,
                     "partuuid": partuuid,
                     "uuid": uuid,
+                    "key": key,
                     "mounted": bool(mountpoint),
                     "mountpoint": mountpoint,
-                    "last_mountpoint": memory.get(_unit_key(unit), ""),
+                    "last_mountpoint": memory.get(key, ""),
+                    "status": status,
+                    "ejected": status == "ejected",
+                    "last_seen": str(entry.get("last_seen") or ""),
                     "managed": any(
                         _line_matches_device(line, partuuid, uuid, f"/dev/{name}", mountpoint) for line in managed_lines
                     ),
@@ -466,28 +481,123 @@ def _state_file() -> str:
     return os.path.join(str(settings.DATA_DIR), "usb_mounts.json")
 
 
-def _load_memory() -> dict[str, str]:
-    """{PARTUUID=…|UUID=…: mountpoint} — missing/corrupt file → empty."""
+STATE_VERSION = 2
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _normalize_registry(data) -> dict:
+    """Migrate the legacy bare map or normalize the v2 volume registry."""
+    volumes: dict[str, dict] = {}
+    if isinstance(data, dict) and isinstance(data.get("volumes"), dict):
+        raw = data["volumes"]
+    elif isinstance(data, dict):
+        raw = data
+    else:
+        raw = {}
+    for key, value in raw.items():
+        if not isinstance(key, str):
+            continue
+        if isinstance(value, str):
+            volumes[key] = {
+                "path": value,
+                "label": "",
+                "fstype": "",
+                "last_seen": "",
+                "status": "ready",
+            }
+        elif isinstance(value, dict):
+            path = value.get("path")
+            if not isinstance(path, str):
+                continue
+            volumes[key] = {
+                "path": path,
+                "label": str(value.get("label") or ""),
+                "fstype": str(value.get("fstype") or ""),
+                "last_seen": str(value.get("last_seen") or ""),
+                "status": str(value.get("status") or "ready"),
+            }
+    return {"version": STATE_VERSION, "volumes": volumes}
+
+
+def _read_raw_state() -> dict:
     try:
         with open(_state_file()) as f:
             data = json.load(f)
-        if isinstance(data, dict):
-            return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
+        return data if isinstance(data, dict) else {}
     except FileNotFoundError:
-        pass  # unreadable/missing file is treated as absent
+        return {}
     except Exception as exc:  # noqa: BLE001 — corrupt memory must not break mounts
         logger.warning("usb mount memory unreadable (%s) — starting fresh", exc)
-    return {}
+        return {}
+
+
+def _load_registry() -> dict:
+    return _normalize_registry(_read_raw_state())
+
+
+def _save_registry(registry: dict) -> None:
+    normalized = _normalize_registry(registry)
+    try:
+        # json_store (#425): mkstemp + fsync + os.replace under a per-path lock.
+        json_store.get(Path(_state_file()), dict).save(normalized)
+    except Exception as exc:  # noqa: BLE001 — memory is best-effort
+        logger.warning("could not persist usb mount memory: %s", exc)
+
+
+def _load_memory() -> dict[str, str]:
+    """Compatibility view {PARTUUID=…|UUID=…: mountpoint} from the registry."""
+    reg = _load_registry()
+    return {key: entry["path"] for key, entry in reg["volumes"].items() if entry.get("path")}
 
 
 def _save_memory(mem: dict[str, str]) -> None:
-    try:
-        # json_store (#425): mkstemp + fsync + os.replace under a per-path lock.
-        # Replaces the old fixed `<path>.tmp` name, which let concurrent writers
-        # clobber each other's temp file. File stays a bare JSON map (no version).
-        json_store.get(Path(_state_file()), dict).save(mem)
-    except Exception as exc:  # noqa: BLE001 — memory is best-effort
-        logger.warning("could not persist usb mount memory: %s", exc)
+    """Compatibility writer for the bare map (keeps registry metadata)."""
+    reg = _load_registry()
+    existing = reg["volumes"]
+    volumes: dict[str, dict] = {}
+    for key, path in mem.items():
+        if not isinstance(key, str) or not isinstance(path, str):
+            continue
+        entry = dict(existing.get(key) or {})
+        entry.update({"path": path})
+        entry.setdefault("label", "")
+        entry.setdefault("fstype", "")
+        entry.setdefault("last_seen", "")
+        entry.setdefault("status", "ready")
+        volumes[key] = entry
+    reg["volumes"] = volumes
+    _save_registry(reg)
+
+
+def _update_registry(key: str, **fields) -> None:
+    if not key:
+        return
+    with _MEMORY_LOCK:
+        reg = _load_registry()
+        volumes = reg["volumes"]
+        entry = dict(volumes.get(key) or {})
+        entry.setdefault("path", "")
+        entry.setdefault("label", "")
+        entry.setdefault("fstype", "")
+        entry.setdefault("last_seen", "")
+        entry.setdefault("status", "ready")
+        entry.update({k: v for k, v in fields.items() if v is not None})
+        if not entry["last_seen"]:
+            entry["last_seen"] = _now_iso()
+        volumes[key] = entry
+        if len(volumes) > 1000:
+            volumes.clear()
+            volumes[key] = entry
+        _save_registry(reg)
+
+
+def list_registry_volumes() -> list[dict]:
+    """All remembered volumes (including disconnected/ejected ones)."""
+    reg = _load_registry()["volumes"]
+    return [{"key": key, **entry} for key, entry in sorted(reg.items())]
 
 
 def _unit_key(unit: dict) -> str:
@@ -499,15 +609,33 @@ def _unit_key(unit: dict) -> str:
     return f"UUID={uuid_}" if uuid_ else ""
 
 
-def _remember(key: str, mountpoint: str) -> None:
+def _remember(
+    key: str,
+    mountpoint: str,
+    *,
+    label: str = "",
+    fstype: str = "",
+    status: str = "mounted",
+) -> None:
     if not key or not mountpoint:
         return
     with _MEMORY_LOCK:
-        mem = _load_memory()
-        if len(mem) > 1000:  # pathological growth guard
-            mem.clear()
-        mem[key] = mountpoint
-        _save_memory(mem)
+        reg = _load_registry()
+        volumes = reg["volumes"]
+        if len(volumes) > 1000:  # pathological growth guard
+            volumes.clear()
+        entry = dict(volumes.get(key) or {})
+        entry.update(
+            {
+                "path": mountpoint,
+                "label": label or str(entry.get("label") or ""),
+                "fstype": fstype or str(entry.get("fstype") or ""),
+                "last_seen": _now_iso(),
+                "status": status,
+            }
+        )
+        volumes[key] = entry
+        _save_registry(reg)
 
 
 def forget_mountpoint(key: str) -> None:
@@ -515,10 +643,10 @@ def forget_mountpoint(key: str) -> None:
     if not key:
         return
     with _MEMORY_LOCK:
-        mem = _load_memory()
-        if key in mem:
-            del mem[key]
-            _save_memory(mem)
+        reg = _load_registry()
+        if key in reg["volumes"]:
+            del reg["volumes"][key]
+            _save_registry(reg)
 
 
 def _sanitize_folder(folder: str) -> str:
@@ -683,7 +811,7 @@ def _activate_automount(mountpoint: str, device: str, timeout: float = 12.0) -> 
     return _has_real_mount(mountpoint)
 
 
-def _deactivate_automount(mountpoint: str, device: str) -> None:
+def _deactivate_automount(mountpoint: str, device: Optional[str] = None) -> None:
     if FSTAB_PATH != "/etc/fstab":
         return
     for unit in (_automount_unit(mountpoint), _mount_unit(mountpoint)):
@@ -766,7 +894,13 @@ def mount_usb(device: str, folder: Optional[str] = None) -> dict:
 
     # Remember the path (also for already-mounted/boot-time mounts) so future
     # cycles reuse it instead of creating new numbered folders.
-    _remember(key, mountpoint)
+    _remember(
+        key,
+        mountpoint,
+        label=info.get("label", ""),
+        fstype=info.get("fstype", ""),
+        status="mounted",
+    )
 
     return {
         "ok": True,
@@ -862,6 +996,16 @@ def unmount_usb(device: str) -> dict:
         except OSError:
             pass  # intentional: a failure here must not break the caller
 
+    key = _unit_key(info)
+    if key:
+        _remember(
+            key,
+            mountpoint or _load_memory().get(key, ""),
+            label=info.get("label", ""),
+            fstype=info.get("fstype", ""),
+            status="ejected",
+        )
+
     return {
         "ok": True,
         "device": info["device"],
@@ -869,4 +1013,69 @@ def unmount_usb(device: str) -> dict:
         "was_mounted": bool(mountpoint),
         "lazy_unmount": lazy,
         "fstab_entries_removed": removed,
+        "ejected": True,
     }
+
+
+def _line_matches_key(line: str, key: str, mountpoint: str = "") -> bool:
+    if not line.strip() or line.strip().startswith("#"):
+        return False
+    fields = line.split()
+    if len(fields) < 2:
+        return False
+    what = fields[0]
+    if key and what.lower() == key.lower():
+        return True
+    if mountpoint and fields[1] == mountpoint:
+        return True
+    return False
+
+
+def forget_volume(key: str, mountpoint: str = "", device: str = "") -> dict:
+    """Forget a remembered volume by key/path (works even when disconnected)."""
+    if not key and not mountpoint:
+        raise UsbMountError("Volume key or mountpoint is required")
+    if mountpoint and _has_real_mount(mountpoint):
+        raise UsbMountError(f"Unmount {mountpoint} before forgetting it")
+    remembered = _load_memory().get(key, "") if key else ""
+    path = mountpoint or remembered
+    lines = _read_fstab()
+    kept, entries = _split_managed(lines)
+    before = len(entries) + sum(1 for l in kept if l.strip() and not l.strip().startswith("#"))
+    entries = [e for e in entries if not _line_matches_key(e, key, path)]
+    kept = [l for l in kept if not _line_matches_key(l, key, path)]
+    after = len(entries) + sum(1 for l in kept if l.strip() and not l.strip().startswith("#"))
+    removed = before - after
+    if removed:
+        _write_fstab(_render_fstab(kept, entries))
+        _reload_systemd(device or None)
+    if path:
+        _deactivate_automount(path, device or None)
+    if key:
+        forget_mountpoint(key)
+    if path and os.path.isdir(path):
+        try:
+            if not os.listdir(path):
+                _run_privileged(["rmdir", path], device=device or None)
+        except OSError:
+            logger.debug("Could not remove empty mount point %s", path, exc_info=True)
+    return {
+        "ok": True,
+        "forgotten": key,
+        "mountpoint": path,
+        "fstab_entries_removed": removed,
+    }
+
+
+def forget_usb(device: str) -> dict:
+    """Forget a remembered volume: remove fstab entries and registry memory.
+
+    Refuses while the volume is still mounted (unmount/eject first).
+    """
+    info = _resolve_device(device)
+    if info.get("mountpoint"):
+        raise UsbMountError(f"Unmount {info['device']} before forgetting it")
+    key = _unit_key(info)
+    result = forget_volume(key, _load_memory().get(key, "") if key else "", info["device"])
+    result["device"] = info["device"]
+    return result
