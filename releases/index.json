@@ -1,18 +1,29 @@
 {
   "schema": 1,
-  "generated_at": "2027-01-02T07:43:28+00:00",
+  "generated_at": "2027-01-02T08:41:41+00:00",
   "latest": {
-    "version": "2.113.42",
-    "git_sha": "ee8d29e7",
-    "git_sha_full": "ee8d29e7ef04d0c83f2b925ebaf820a7c551db39",
-    "build": 2246,
-    "released_at": "2027-01-02T07:43:28+00:00",
-    "notes": "i18n: English/Polish interface foundations with Settings → Language",
-    "artifact": "dist/v2.113.42.tar.gz",
-    "sha256": "9aff54cd636e2def89fe410c9bcdb9c9ba7d572d0caa2a6782acbc3f0d471853",
-    "artifact_size": 14930174
+    "version": "2.113.43",
+    "git_sha": "bd228f56",
+    "git_sha_full": "bd228f566961c971c7849f7e8e4e32025bae9765",
+    "build": 2251,
+    "released_at": "2027-01-02T08:41:41+00:00",
+    "notes": "Storage: USB auto-mount, safe eject and guard against root-filesystem writes",
+    "artifact": "dist/v2.113.43.tar.gz",
+    "sha256": "31ef8f1a9c5c274a60dacdbb01a467cf2767e6361f2ed63af0c61480ec6fe7e1",
+    "artifact_size": 14951947
   },
   "releases": [
+    {
+      "version": "2.113.43",
+      "git_sha": "bd228f56",
+      "git_sha_full": "bd228f566961c971c7849f7e8e4e32025bae9765",
+      "build": 2251,
+      "released_at": "2027-01-02T08:41:41+00:00",
+      "notes": "Storage: USB auto-mount, safe eject and guard against root-filesystem writes",
+      "artifact": "dist/v2.113.43.tar.gz",
+      "sha256": "31ef8f1a9c5c274a60dacdbb01a467cf2767e6361f2ed63af0c61480ec6fe7e1",
+      "artifact_size": 14951947
+    },
     {
       "version": "2.113.42",
       "git_sha": "ee8d29e7",
@@ -276,17 +287,6 @@
       "artifact": "dist/v2.113.18.tar.gz",
       "sha256": "b11ea06fbc6c8e7991ae41ff1347be59d5b0055a46be20b4d33f755c9d5dd104",
       "artifact_size": 14883969
-    },
-    {
-      "version": "2.113.17",
-      "git_sha": "bf9e812b",
-      "git_sha_full": "bf9e812b72fb366feebb76aa407ccb2a2e80e409",
-      "build": 2131,
-      "released_at": "2027-01-01T23:51:05+00:00",
-      "notes": "v2.113.17: chore(#1131): commit leftover ticket changes; fix(share): SSRF protection for URL downloads (#1131)",
-      "artifact": "dist/v2.113.17.tar.gz",
-      "sha256": "af319839cc547319c62faf607e7f3949673c74926634ebf57891b7877812905a",
-      "artifact_size": 14883501
     }
   ]
 }
