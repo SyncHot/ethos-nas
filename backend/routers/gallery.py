@@ -56,7 +56,16 @@ from pydantic import BaseModel, Field
 # Shared path sanitizer (File Manager)
 from backend.config import settings  # noqa: F401 — kept for anchor stability
 from backend.routers import gallery_data, gallery_private
-from backend.services import gallery_albums, gallery_auto_albums, gallery_import, gallery_media, gallery_ml, photos_ml_service, task_registry, user_data
+from backend.services import (
+    gallery_albums,
+    gallery_auto_albums,
+    gallery_import,
+    gallery_media,
+    gallery_ml,
+    photos_ml_service,
+    task_registry,
+    user_data,
+)
 from backend.services import path_scope
 
 # Index subsystem (#192): per-account library state, SQLite schema + migrations,
@@ -471,6 +480,7 @@ async def gallery_album_remove(album_id: str, body: AlbumPathsRequest) -> dict:
 
 # ── Auto albums (ML facets) ─────────────────────────────────────────────────────
 
+
 @router.get("/auto-albums")
 async def gallery_auto_albums_list() -> dict:
     """List auto-generated albums (faces/geo/time)."""
@@ -554,5 +564,6 @@ async def gallery_import_start(body: GalleryImportRequest) -> dict:
     report = gallery_import.import_takeout(body.source_path, body.target_folder, username)
     # Trigger rescan so imported files appear in index
     from backend.services.gallery_index import _run_rescan
+
     task_registry.spawn(_run_rescan(), name="gallery-rescan-after-import")
     return {"ok": True, "report": report}

@@ -41,6 +41,7 @@ from backend.services.video_station_store import (  # noqa: F401
 
 logger = logging.getLogger("ethos-nas.routers.video_station")
 
+
 def _detect_client_profile(request: Request) -> str:
     if not request:
         return "desktop"
@@ -53,6 +54,7 @@ def _detect_client_profile(request: Request) -> str:
         # desktop browsers
         return "desktop"
     return "browser"
+
 
 router = APIRouter(dependencies=[Depends(path_scope.scope_request)])
 
@@ -236,11 +238,19 @@ async def transcode(
             # If profile limits height, ensure quality preset respects it
             # Fast preset max_height 720, balanced 1080, etc.
             # Keep q as is, but log profile usage
-            logger.info("Client profile %s applied | max_height=%s quality=%s", client_profile_key, max_height, q or "default")
+            logger.info(
+                "Client profile %s applied | max_height=%s quality=%s", client_profile_key, max_height, q or "default"
+            )
     # Log hw encode detection per client
     engine_status = await _ENGINE.status()
     hw_encoder = engine_status.get("encoder")
-    logger.info("Transcode request | client=%s profile=%s mode=%s hw_encoder=%s", client_profile_key, client_profile_key, mode, hw_encoder or "none")
+    logger.info(
+        "Transcode request | client=%s profile=%s mode=%s hw_encoder=%s",
+        client_profile_key,
+        client_profile_key,
+        mode,
+        hw_encoder or "none",
+    )
     return await video_transcode.stream(
         ffmpeg_bin=FFMPEG_BIN,
         abs_path=abs_path,
@@ -257,7 +267,9 @@ async def transcode(
 
 
 @router.post("/hls")
-async def start_hls(payload: HlsRequest, request: Request = None,  # pyright: ignore[reportArgumentType]
+async def start_hls(
+    payload: HlsRequest,
+    request: Request = None,  # pyright: ignore[reportArgumentType]
 ) -> dict:
     """Start a bounded fMP4 HLS session for non-direct media (mobile-friendly)."""
     abs_path = _sanitize_read(payload.path)
@@ -285,14 +297,25 @@ async def start_hls(payload: HlsRequest, request: Request = None,  # pyright: ig
     # Log hw detection per client
     engine_status = await _ENGINE.status()
     hw_encoder = engine_status.get("encoder")
-    logger.info("HLS start | client=%s profile=%s mode=%s hw_encoder=%s", client_profile_key, client_profile_key, mode, hw_encoder or "none")
+    logger.info(
+        "HLS start | client=%s profile=%s mode=%s hw_encoder=%s",
+        client_profile_key,
+        client_profile_key,
+        mode,
+        hw_encoder or "none",
+    )
     # Apply per-client profile quality override
     q = payload.q
     if profile:
         profile_quality = profile.get("quality")
         if profile_quality in video_engine.QUALITY_PRESETS and not q:
             q = profile_quality
-        logger.info("Client profile %s applied for HLS | max_height=%s quality=%s", client_profile_key, profile.get("max_height"), q or "default")
+        logger.info(
+            "Client profile %s applied for HLS | max_height=%s quality=%s",
+            client_profile_key,
+            profile.get("max_height"),
+            q or "default",
+        )
     try:
         result = await video_hls.start_session(
             owner=user_data.current_username(),

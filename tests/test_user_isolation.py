@@ -42,10 +42,17 @@ def _b64(data: bytes) -> str:
 
 def _token(username: str, role: str) -> str:
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({
-        "sub": username, "username": username, "role": role,
-        "exp": int(time.time()) + 3600, "iat": int(time.time()),
-    }).encode())
+    payload = _b64(
+        json.dumps(
+            {
+                "sub": username,
+                "username": username,
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     sig = _b64(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
@@ -112,14 +119,19 @@ def main() -> int:
     log = open(log_path, "w")
 
     # Legacy stores + an admin account so adopt_all() has an owner to migrate to.
-    (data_dir / "users.json").write_text(json.dumps([
-        {"id": "90", "username": "migrator", "role": "admin"},
-    ]), encoding="utf-8")
-    (data_dir / "gallery_config.json").write_text(json.dumps(
-        {"folders": [{"path": str(alice_dir), "name": "legacy"}], "options": {}, "private_pin": {}}),
-        encoding="utf-8")
-    (data_dir / "music_config.json").write_text(json.dumps(
-        {"download_dir": str(alice_dir)}), encoding="utf-8")
+    (data_dir / "users.json").write_text(
+        json.dumps(
+            [
+                {"id": "90", "username": "migrator", "role": "admin"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (data_dir / "gallery_config.json").write_text(
+        json.dumps({"folders": [{"path": str(alice_dir), "name": "legacy"}], "options": {}, "private_pin": {}}),
+        encoding="utf-8",
+    )
+    (data_dir / "music_config.json").write_text(json.dumps({"download_dir": str(alice_dir)}), encoding="utf-8")
 
     env = {
         **os.environ,
@@ -129,9 +141,11 @@ def main() -> int:
         "ETHOS_PACKAGES_DEFAULT_SOURCE": "0",
     }
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app",
-         "--host", "127.0.0.1", "--port", str(port)],
-        cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT,
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=str(ROOT),
+        env=env,
+        stdout=log,
+        stderr=subprocess.STDOUT,
     )
 
     try:
@@ -149,15 +163,12 @@ def main() -> int:
         check("legacy root file removed", not (data_dir / "gallery_config.json").exists())
 
         print("\n[music]")
-        st, _ = _call(base, "POST", "/api/music/config", alice,
-                      {"download_dir": str(alice_dir)})
+        st, _ = _call(base, "POST", "/api/music/config", alice, {"download_dir": str(alice_dir)})
         check("alice saves her music dir", st == 200, f"{st}")
         _, a_cfg = _call(base, "GET", "/api/music/config", alice)
         _, b_cfg = _call(base, "GET", "/api/music/config", bob)
-        check("alice reads her own music dir", a_cfg.get("download_dir") == str(alice_dir),
-              str(a_cfg))
-        check("bob does not see alice's music dir",
-              b_cfg.get("download_dir") != str(alice_dir), str(b_cfg))
+        check("alice reads her own music dir", a_cfg.get("download_dir") == str(alice_dir), str(a_cfg))
+        check("bob does not see alice's music dir", b_cfg.get("download_dir") != str(alice_dir), str(b_cfg))
 
         track = {"id": "t1", "title": "Song", "artist": "A", "dur": 10}
         st, _ = _call(base, "PUT", "/api/music/state", alice, {"liked": [track]})
@@ -166,52 +177,58 @@ def main() -> int:
         _, b_state = _call(base, "GET", "/api/music/state", bob)
         check("alice sees her liked track", len(a_state.get("liked") or []) == 1, str(a_state)[:120])
         check("bob's library is empty", not (b_state.get("liked") or []), str(b_state)[:120])
-        check("music store is under the user directory",
-              (data_dir / "users" / alice_name / "music_library.json").is_file())
+        check(
+            "music store is under the user directory",
+            (data_dir / "users" / alice_name / "music_library.json").is_file(),
+        )
 
         print("\n[videos]")
         st, _ = _call(base, "POST", "/api/videos/config", alice, {"roots": [str(alice_dir)]})
         check("alice cannot save video root (admin only)", st == 403, f"{st}")
         _, a_v = _call(base, "GET", "/api/videos/config", alice)
         _, b_v = _call(base, "GET", "/api/videos/config", bob)
-        check("alice does not see video root (admin only)", str(alice_dir) not in (a_v.get("roots") or []), str(a_v)[:160])
-        check("bob does not see alice's video root",
-              str(alice_dir) not in (b_v.get("roots") or []), str(b_v)[:160])
+        check(
+            "alice does not see video root (admin only)", str(alice_dir) not in (a_v.get("roots") or []), str(a_v)[:160]
+        )
+        check("bob does not see alice's video root", str(alice_dir) not in (b_v.get("roots") or []), str(b_v)[:160])
 
         resume_path = str(alice_dir / "clip.mp4")
-        st, _ = _call(base, "POST", "/api/videos/resume", alice,
-                      {"path": resume_path, "time": 42, "duration": 100})
+        st, _ = _call(base, "POST", "/api/videos/resume", alice, {"path": resume_path, "time": 42, "duration": 100})
         check("alice saves a resume position", st == 200, f"{st}")
         _, a_res = _call(base, "GET", "/api/videos/resume/all", alice)
         _, b_res = _call(base, "GET", "/api/videos/resume/all", bob)
-        check("alice's resume list has the item", resume_path in (a_res.get("resumes") or {}),
-              str(a_res)[:120])
+        check("alice's resume list has the item", resume_path in (a_res.get("resumes") or {}), str(a_res)[:120])
         check("bob's resume list is empty", not (b_res.get("resumes") or {}), str(b_res)[:120])
 
         print("\n[gallery]")
-        st, _ = _call(base, "POST", "/api/gallery/config", alice,
-                      {"folders": [{"path": str(alice_dir), "name": "alice"}]})
+        st, _ = _call(
+            base, "POST", "/api/gallery/config", alice, {"folders": [{"path": str(alice_dir), "name": "alice"}]}
+        )
         check("alice cannot save gallery folder (admin only)", st == 403, f"{st}")
         _, a_g = _call(base, "GET", "/api/gallery/config", alice)
         _, b_g = _call(base, "GET", "/api/gallery/config", bob)
-        check("alice does not see gallery folder (admin only)",
-              [f.get("path") for f in a_g.get("folders") or []] != [str(alice_dir)],
-              str(a_g)[:160])
+        check(
+            "alice does not see gallery folder (admin only)",
+            [f.get("path") for f in a_g.get("folders") or []] != [str(alice_dir)],
+            str(a_g)[:160],
+        )
         check("bob's gallery is empty", not (b_g.get("folders") or []), str(b_g)[:160])
-        check("gallery index is per user (no file created without save)",
-              not (data_dir / "users" / alice_name / "gallery_config.json").is_file())
+        check(
+            "gallery index is per user (no file created without save)",
+            not (data_dir / "users" / alice_name / "gallery_config.json").is_file(),
+        )
 
         print("\n[editor recents]")
-        st, _ = _call(base, "POST", "/api/editor/projects/recent", alice,
-                      {"path": str(alice_dir)})
+        st, _ = _call(base, "POST", "/api/editor/projects/recent", alice, {"path": str(alice_dir)})
         check("alice adds a recent project", st == 200, f"{st}")
         _, a_r = _call(base, "GET", "/api/editor/projects/recent", alice)
         _, b_r = _call(base, "GET", "/api/editor/projects/recent", bob)
-        check("alice sees her recent project",
-              any(r.get("path") == str(alice_dir) for r in a_r.get("recents") or []),
-              str(a_r)[:160])
-        check("bob does not see alice's recents", not (b_r.get("recents") or []),
-              str(b_r)[:160])
+        check(
+            "alice sees her recent project",
+            any(r.get("path") == str(alice_dir) for r in a_r.get("recents") or []),
+            str(a_r)[:160],
+        )
+        check("bob does not see alice's recents", not (b_r.get("recents") or []), str(b_r)[:160])
     finally:
         proc.terminate()
         try:
