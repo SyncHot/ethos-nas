@@ -72,7 +72,9 @@ def import_takeout(source_path: str, target_folder: str, username: str) -> Dict:
     except Exception as exc:
         raise ValueError(f"Target folder out of scope: {exc}")
 
-    src = Path(source_path)
+    # Validate source_path within caller's scope
+    src_abs = path_scope.sanitize(source_path)
+    src = Path(src_abs)
     if not src.exists():
         raise FileNotFoundError(f"Source path not found: {source_path}")
 
@@ -81,8 +83,21 @@ def import_takeout(source_path: str, target_folder: str, username: str) -> Dict:
     try:
         if src.is_file() and zipfile.is_zipfile(src):
             logger.info("Extracting takeout zip %s", src)
+            work_root_resolved = work_root.resolve()
             with zipfile.ZipFile(src) as z:
-                z.extractall(work_root)
+                # Validate and extract each member to prevent Zip Slip
+                for member in z.infolist():
+                    name = member.filename
+                    if os.path.isabs(name):
+                        raise ValueError(f"Unsafe zip entry (absolute path): {name}")
+                    # Reject entries with path traversal components
+                    if ".." in Path(name).parts:
+                        raise ValueError(f"Unsafe zip entry (path traversal): {name}")
+                    dest_path = (work_root / name).resolve()
+                    if not dest_path.is_relative_to(work_root_resolved):
+                        raise ValueError(f"Zip slip detected: {name}")
+                    # Extract member safely
+                    z.extract(member, work_root)
             walk_root = work_root
         elif src.is_dir():
             # Copy tree to work_root to avoid mutating source

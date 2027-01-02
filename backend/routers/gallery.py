@@ -50,8 +50,8 @@ import os
 import stat
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request  # noqa
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request  # noqa # pyright: ignore[reportMissingImports]
+from pydantic import BaseModel, Field  # pyright: ignore[reportMissingImports]
 
 # Shared path sanitizer (File Manager)
 from backend.config import settings  # noqa: F401 — kept for anchor stability
