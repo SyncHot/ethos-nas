@@ -132,10 +132,9 @@ async def revoke_credential(cred_id: str, request: Request, authorization: str =
 async def set_policy_require(req: dict, request: Request, authorization: str = Header(default="")) -> dict:
     # Admin only – reuse require_admin from auth router
     from backend.routers.auth import require_admin
-    # Simple manual check
-    from backend.routers.auth import _verify_token
-    payload = _verify_token(authorization.removeprefix("Bearer ").strip())
-    if not payload or payload.get("role") != "admin":
+    # Check role from registry (middleware-populated current_user)
+    user = getattr(request.state, "current_user", None)
+    if not user or str(user.get("role") or "") != "admin":
         raise HTTPException(status_code=403, detail="Admin required")
     target_user = req.get("username")
     require = bool(req.get("require"))

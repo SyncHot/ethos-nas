@@ -803,14 +803,19 @@ async def package_ui_asset(pkg_id: str, asset_path: str) -> Response:
 
 
 def _proxy_identity(request: Request) -> tuple[str, str]:
-    """Username and role of the caller, taken from the verified JWT only."""
-    from backend.routers.auth import _verify_token
-
-    authorization = request.headers.get("authorization", "")
-    token = authorization.removeprefix("Bearer ").strip() if authorization else ""
-    payload = _verify_token(token) or {}
-    username = str(payload.get("username") or "").strip()
-    role = str(payload.get("role") or "user").strip() or "user"
+    """Username and role of the caller, from registry (middleware-populated)."""
+    user = getattr(request.state, "current_user", None)
+    if not user:
+        # Fallback for non-middleware paths (should not happen for /api/*)
+        from backend.routers.auth import _verify_token
+        authorization = request.headers.get("authorization", "")
+        token = authorization.removeprefix("Bearer ").strip() if authorization else ""
+        payload = _verify_token(token) or {}
+        username = str(payload.get("username") or "").strip()
+        role = str(payload.get("role") or "user").strip() or "user"
+    else:
+        username = str(user.get("username") or "").strip()
+        role = str(user.get("role") or "user").strip() or "user"
     if not username:
         raise HTTPException(status_code=401, detail="Authentication required")
     return username, role

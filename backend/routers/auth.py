@@ -468,13 +468,24 @@ async def login(req: _LoginRequest, request: Request) -> JSONResponse:
 
 
 @router.get("/me")
-async def get_me(authorization: str = Header(default="")) -> dict:
+async def get_me(request: Request, authorization: str = Header(default="")) -> dict:
     """Return the authenticated user's profile."""
     token = authorization.removeprefix("Bearer ").strip()
     payload = _verify_token(token)
     if not payload:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
-    return {"id": payload["sub"], "username": payload["username"], "role": payload["role"]}
+    # Use role from registry (middleware-populated current_user) to reflect
+    # immediate role changes; fallback to token payload if state missing.
+    user_state = getattr(request.state, "current_user", None)
+    if user_state:
+        role = str(user_state.get("role") or payload.get("role"))
+        username = str(user_state.get("username") or payload.get("username"))
+        sub = str(user_state.get("sub") or payload.get("sub"))
+    else:
+        role = payload.get("role")
+        username = payload.get("username")
+        sub = payload.get("sub")
+    return {"id": sub, "username": username, "role": role}
 
 
 @router.get("/api-key")
