@@ -13,13 +13,13 @@ from backend.routers.auth import require_admin
 router = APIRouter()
 
 
-@router.get("/security/advisor/checks")
+@router.get("/checks")
 async def advisor_checks(user=Depends(require_admin)) -> dict[str, Any]:
     data = security_advisor_service.get_checks()
     return data
 
 
-@router.post("/security/advisor/rescan")
+@router.post("/rescan")
 async def advisor_rescan(user=Depends(require_admin)) -> dict[str, Any]:
     data = security_advisor_service.run_scan()
     total_weight = sum(d["weight"] for d in security_advisor_service.CHECK_DEFS)
@@ -32,7 +32,7 @@ async def advisor_rescan(user=Depends(require_admin)) -> dict[str, Any]:
     return {"last_scan": data.get("last_scan"), "score": score}
 
 
-@router.post("/security/advisor/checks/{check_id}/fix")
+@router.post("/checks/{check_id}/fix")
 async def advisor_fix(check_id: str, user=Depends(require_admin)) -> dict[str, Any]:
     if check_id not in {d["id"] for d in security_advisor_service.CHECK_DEFS}:
         raise HTTPException(status_code=404, detail="Check not found")
@@ -44,13 +44,13 @@ async def advisor_fix(check_id: str, user=Depends(require_admin)) -> dict[str, A
     return {"ok": True, "message": res.get("message")}
 
 
-@router.get("/security/advisor/report")
+@router.get("/report")
 async def advisor_report(user=Depends(require_admin)) -> dict[str, Any]:
     report = security_advisor_service.export_report()
     return {"report": report}
 
 
-@router.get("/security/advisor/score")
+@router.get("/score")
 async def advisor_score(user=Depends(require_admin)) -> dict[str, Any]:
     data = security_advisor_service.get_checks()
     return {"score": data["score"], "last_scan": data["last_scan"]}
