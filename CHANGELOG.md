@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.40] - 2027-01-02
+
+### Changed
+
+- chore(#1154): commit leftover ticket changes
+- fix(ws-stats): use query_params.get for token parsing (#1154)
+
 ## [2.113.39] - 2027-01-02
 
 ### Changed
