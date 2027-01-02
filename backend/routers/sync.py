@@ -179,6 +179,7 @@ async def api_delete(path: str = Query(...)) -> dict:
     if not os.path.exists(abs_path):
         return {"ok": True, "deleted": False}
     try:
+
         def _delete() -> None:
             if os.path.isdir(abs_path):
                 shutil.rmtree(abs_path)

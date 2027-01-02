@@ -28,19 +28,43 @@ from backend.services import path_scope, users_store
 ADMIN = "ethostestadminatomic"
 ALICE = "ethostestsyncaliceatomic"
 
+
 def _token(role: str, username: str) -> str:
     def encode(data: bytes) -> str:
         return base64.urlsafe_b64encode(data).decode().rstrip("=")
+
     header = encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = encode(json.dumps({"sub": username, "username": username, "role": role, "exp": int(time.time()) + 3600, "iat": int(time.time())}).encode())
+    payload = encode(
+        json.dumps(
+            {
+                "sub": username,
+                "username": username,
+                "role": role,
+                "exp": int(time.time()) + 3600,
+                "iat": int(time.time()),
+            }
+        ).encode()
+    )
     signature = encode(hmac.new(SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{signature}"
 
+
 def _record(username: str, role: str = "user") -> dict:
-    return {"id": username, "username": username, "role": role, "status": "active", "created_at": "2026-01-01T00:00:00Z", "last_login": None, "source": "test", "api_key": ""}
+    return {
+        "id": username,
+        "username": username,
+        "role": role,
+        "status": "active",
+        "created_at": "2026-01-01T00:00:00Z",
+        "last_login": None,
+        "source": "test",
+        "api_key": "",
+    }
+
 
 def _home(username: str) -> str:
     return str(SYNC_ROOT / username)
+
 
 def main() -> int:
     (SYNC_ROOT / ADMIN).mkdir(parents=True, exist_ok=True)
@@ -73,7 +97,9 @@ def main() -> int:
     resp = client.post("/api/sync/upload", params={"path": str(target_path)}, content=b"AAA", headers=admin_headers)
     assert resp.status_code == 200
     # Resume
-    resp = client.post("/api/sync/upload", params={"path": str(target_path), "offset": 3}, content=b"BBB", headers=admin_headers)
+    resp = client.post(
+        "/api/sync/upload", params={"path": str(target_path), "offset": 3}, content=b"BBB", headers=admin_headers
+    )
     assert resp.status_code == 200, f"resume failed: {resp.status_code}"
     assert target_path.read_bytes() == b"AAABBB", "resume content mismatch"
     assert not os.path.exists(part_path), ".part file should be removed after resume"
@@ -82,12 +108,16 @@ def main() -> int:
     # Test 3: free space check returns 507 when disk is full
     from unittest.mock import patch
     import shutil as sh
+
     class FakeUsage:
         total = 1000
         used = 900
         free = 0
+
     with patch("shutil.disk_usage", return_value=FakeUsage()):
-        resp = client.post("/api/sync/upload", params={"path": str(target_path)}, content=b"X"*10, headers=admin_headers)
+        resp = client.post(
+            "/api/sync/upload", params={"path": str(target_path)}, content=b"X" * 10, headers=admin_headers
+        )
         assert resp.status_code == 507, f"expected 507, got {resp.status_code}"
     print("PASS free space check returns 507")
 
@@ -96,6 +126,7 @@ def main() -> int:
     shutil.rmtree(SYNC_ROOT, ignore_errors=True)
     print("All sync atomic tests passed")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
