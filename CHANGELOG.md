@@ -11,6 +11,16 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.43] - 2027-01-02
+
+### Added
+
+- Storage: USB disks auto-mount at boot and on hot-plug (NAS-style) with stable `/mnt/<name>` paths; fstab entries use `defaults,nofail,x-systemd.automount,x-systemd.device-timeout=10s` so an absent disk leaves an autofs placeholder instead of exposing the root filesystem.
+- Storage: mount-point directories are secured as `root:root 0555`; `/etc/fstab` gets a one-time recovery copy; volume registry v2 remembers label, filesystem, last-seen and status.
+- Storage UI/API: **Eject** (sync + unmount + `ejected` until replug/manual Mount), **Forget** volume (even when disconnected), missing/absent volume list, and PL/EN messages.
+- Storage guard blocks reads/writes under managed USB mount points when the real volume is not mounted or a different disk is mounted (`volume_unmounted` / `volume_mismatch`, HTTP 409).
+- Backup preflight records a readable `skipped` when the target disk is disconnected, creates no folders on the root filesystem, keeps the schedule enabled, and emits one deduplicated warning per schedule/state.
+
 ## [2.113.42] - 2027-01-02
 
 ### Added
