@@ -717,6 +717,12 @@ def main() -> int:
             _safe_join("/tmp/base", "Show/Episode.mkv") == "/tmp/base/Show/Episode.mkv",
         )
 
+        print("\nNZB queue SSRF protection")
+        status_private_user, body_private_user, _ = _call(base, "POST", "/api/downloads/nzb/queue?nzb_url=http://127.0.0.1:9000/api/system/status", user)
+        check("nzb_queue private URL → 403 for user", status_private_user == 403)
+        status_file_user, body_file_user, _ = _call(base, "POST", "/api/downloads/nzb/queue?nzb_url=file:///etc/passwd", user)
+        check("nzb_queue file:// URL → 400 for user", status_file_user == 400)
+
         print("\nReal-Debrid contract (offline)")
         import backend.services.debrid as debrid  # noqa: E402
 

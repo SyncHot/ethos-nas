@@ -3347,11 +3347,15 @@ async def nzb_queue(
     else:
         target_dir = cfg["download_dir"]
     # Fetch NZB file
+    nzb_url_validated = _validate_url(nzb_url)
+    _reject_private_url(nzb_url_validated)
     try:
         import urllib.request
 
-        with urllib.request.urlopen(nzb_url, timeout=30) as resp:
-            data = resp.read()
+        with urllib.request.urlopen(nzb_url_validated, timeout=30) as resp:
+            data = resp.read(10 * 1024 * 1024 + 1)
+            if len(data) > 10 * 1024 * 1024:
+                raise ValueError("NZB file too large")
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Failed to fetch NZB: {exc}")
     try:
