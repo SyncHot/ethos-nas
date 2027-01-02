@@ -11,6 +11,14 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.61] - 2027-01-02
+
+### Changed
+
+- chore(#986): commit leftover ticket changes
+- refactor(app): compress login toggle handler to keep app.js slim (#986)
+- fix(ui): replace login emoji with uiIcon glyphs and improve accessibility (#986)
+
 ## [2.113.60] - 2027-01-02
 
 ### Changed
