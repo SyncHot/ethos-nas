@@ -11,6 +11,13 @@ All notable, user-visible changes to EthOS NAS are documented here.
 
 ## [Unreleased]
 
+## [2.113.63] - 2027-01-02
+
+### Changed
+
+- chore(#987): commit leftover ticket changes
+- fix(ui): raise phone touch targets to ≥44 px (#987)
+
 ## [2.113.62] - 2027-01-02
 
 ### Changed
